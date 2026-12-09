@@ -351,8 +351,8 @@ if(WIN32)
   # `larp nv-profile` (nvprofile.rs).
   target_sources(larp PRIVATE apps/larp/nvprofile.cpp)
   # `larp zip-logs` (ziplogs.rs).
-  target_sources(larp PRIVATE apps/larp/ziplogs.cpp)
-  target_link_libraries(larp PRIVATE setupapi)
+  target_sources(larp PRIVATE apps/larp/ziplogs.cpp apps/larp/hud_virtual.cpp)
+  target_link_libraries(larp PRIVATE setupapi Zydis)
   # The build's name in the log's `larp build` line (the Rust's LARP_BUILD): -DLARP_BUILD=<name>, else
   # `cpp-<commit>` of the checkout when it was configured (build.ps1 configures at every build), else `dev`.
   # A release also names itself for people: its title ("Test 2") comes after the edition's name in the window
@@ -518,6 +518,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/ziplogs_test.cpp apps/larp/ziplogs.cpp)
   # `larp nv-profile` on a driver of the test's own: none reaches nvapi64.dll.
   target_sources(larp_unit PRIVATE tests/unit/apps/nvprofile_test.cpp apps/larp/nvprofile.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/hud_virtual_test.cpp apps/larp/hud_virtual.cpp)
   add_test(NAME larp_unit COMMAND larp_unit)
 
   add_executable(pe_inspect tools/pe_inspect.cpp)
