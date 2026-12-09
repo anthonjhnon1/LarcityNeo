@@ -6,7 +6,9 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <system_error>
 
 namespace larp::hle::gameinput::controls {
@@ -820,6 +822,122 @@ std::vector<Path> candidates(const std::optional<Path>& explicit_path, const std
     out.push_back(std::move(p));
   }
   return out;
+}
+
+u8 normalize_rebind_vk(u8 vk) noexcept {
+  switch (vk) {
+    case 0xA0:
+    case 0xA1:
+      return 0x10;
+    case 0xA2:
+    case 0xA3:
+      return 0x11;
+    case 0xA4:
+    case 0xA5:
+      return 0x12;
+    default:
+      return vk;
+  }
+}
+
+std::string upsert_ini_key(std::string_view text, std::string_view key,
+                           std::span<const std::string_view> aliases, std::string_view value) {
+  auto eq_icase = [](std::string_view a, std::string_view b) noexcept {
+    if (a.size() != b.size()) return false;
+    for (usize i = 0; i < a.size(); ++i) {
+      if (upper(a[i]) != upper(b[i])) return false;
+    }
+    return true;
+  };
+  auto matches_target = [&](std::string_view k) noexcept {
+    if (eq_icase(k, key)) return true;
+    for (std::string_view alias : aliases) {
+      if (eq_icase(k, alias)) return true;
+    }
+    return false;
+  };
+
+  const std::string_view eol = (text.find("\r\n") != std::string_view::npos) ? "\r\n" : "\n";
+  // Strip leading UTF-8 BOM if present.
+  if (text.size() >= 3 && static_cast<u8>(text[0]) == 0xEF && static_cast<u8>(text[1]) == 0xBB &&
+      static_cast<u8>(text[2]) == 0xBF) {
+    text.remove_prefix(3);
+  }
+
+  std::vector<std::string> out_lines;
+  bool replaced = false;
+  usize pos = 0;
+  while (pos < text.size()) {
+    const usize nl = text.find('\n', pos);
+    std::string_view raw_line =
+        text.substr(pos, nl == std::string_view::npos ? std::string_view::npos : nl - pos);
+    pos = (nl == std::string_view::npos) ? text.size() : nl + 1;
+    if (!raw_line.empty() && raw_line.back() == '\r') {
+      raw_line.remove_suffix(1);
+    }
+
+    const std::string_view trimmed = trim(raw_line);
+    const std::string_view code = trim(trimmed.substr(0, trimmed.find_first_of(";#")));
+    if (!code.empty() && code.front() != '[') {
+      if (const usize eq = code.find('='); eq != std::string_view::npos) {
+        if (matches_target(trim(code.substr(0, eq)))) {
+          if (!replaced) {
+            out_lines.push_back(std::format("{} = {}", key, value));
+            replaced = true;
+          }
+          continue;
+        }
+      }
+    }
+    out_lines.emplace_back(raw_line);
+  }
+
+  if (!replaced) {
+    if (out_lines.empty()) {
+      out_lines.emplace_back(
+          "# Mouse & Keyboard controls for larp (editable live via F10 -> Controls)");
+    }
+    out_lines.push_back(std::format("{} = {}", key, value));
+  }
+
+  std::string joined;
+  for (usize i = 0; i < out_lines.size(); ++i) {
+    if (i > 0) joined.append(eol);
+    joined.append(out_lines[i]);
+  }
+  joined.append(eol);
+  return joined;
+}
+
+std::expected<void, std::string> save_atomic(const Path& path, std::string_view text) {
+  std::error_code ec;
+  const Path parent = path.parent_path();
+  if (!parent.empty()) {
+    std::filesystem::create_directories(parent, ec);
+    if (ec) {
+      return std::unexpected(std::format("create_directories failed: {}", ec.message()));
+    }
+  }
+  Path tmp = path;
+  tmp.replace_extension(".ini.new");
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      return std::unexpected(std::format("failed to open {} for writing", tmp.string()));
+    }
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.flush();
+    if (!out) {
+      return std::unexpected(std::format("failed to write {}", tmp.string()));
+    }
+  }
+  std::filesystem::rename(tmp, path, ec);
+  if (ec) {
+    std::error_code rm_ec;
+    std::filesystem::remove(tmp, rm_ec);
+    return std::unexpected(std::format("failed to rename {} into place: {}", tmp.string(), ec.message()));
+  }
+  return {};
 }
 
 }  // namespace larp::hle::gameinput::controls

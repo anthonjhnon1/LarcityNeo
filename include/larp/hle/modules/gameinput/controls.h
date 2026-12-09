@@ -27,6 +27,7 @@
 // `reset_defaults`; the menu is not ported).
 #pragma once
 
+#include <expected>
 #include <map>
 #include <optional>
 #include <span>
@@ -191,5 +192,20 @@ struct Controls {
 /// folder of the title's settings file; each place once.
 [[nodiscard]] std::vector<Path> candidates(const std::optional<Path>& explicit_path, const std::optional<Path>& exe,
                                            const std::optional<Path>& cwd, const Path& settings);
+
+/// Collapses left/right modifier virtual keys (`LShift`/`RShift`, `LCtrl`/`RCtrl`,
+/// `LAlt`/`RAlt`) to their generic side-agnostic forms (`Shift`, `Ctrl`, `Alt`).
+[[nodiscard]] u8 normalize_rebind_vk(u8 vk) noexcept;
+
+/// Updates `key = value` inside an INI text in place while preserving comments,
+/// sections, line endings, and unrelated lines. Removes duplicate `aliases` so
+/// old alias keys cannot shadow a newly edited value.
+[[nodiscard]] std::string upsert_ini_key(std::string_view text, std::string_view key,
+                                         std::span<const std::string_view> aliases,
+                                         std::string_view value);
+
+/// Writes `text` atomically to `path` (creating parent directories, writing to
+/// `<stem>.ini.new`, then renaming into place).
+[[nodiscard]] std::expected<void, std::string> save_atomic(const Path& path, std::string_view text);
 
 }  // namespace larp::hle::gameinput::controls
