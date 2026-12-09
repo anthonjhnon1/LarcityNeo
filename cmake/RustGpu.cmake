@@ -139,9 +139,10 @@ path = \"${LARP_FFI_DIR}/src/lib.rs\""
     set(LARP_FFI_SUFFIX "")
     set(LARP_FFI_FEATURES "")
   endif()
-  if(LARP_RUST_SRC STREQUAL "release")
-    # The native output the start chose goes to the layer through larp-core, which this source has
-    # (larp_core::NATIVE_OUTPUT; the crate's feature and its optional dependency).
+  if(LARP_RUST_SRC STREQUAL "release" OR LARP_RUST_SRC STREQUAL "amd")
+    # The native output the start chose goes to the layer through larp-core, which both sources have
+    # (larp_core::NATIVE_OUTPUT, which run.rs of v1.2.4-amd sets as the release's does; the crate's feature
+    # and its optional dependency).
     list(APPEND LARP_FFI_FEATURES --features native-output)
   endif()
   message(STATUS "LARP_RUST_GPU: larp-gpu from the ${LARP_RUST_SRC} source (${LARP_FFI_MANIFEST_DIR}/Cargo.toml)")

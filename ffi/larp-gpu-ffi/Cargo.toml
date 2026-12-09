@@ -28,8 +28,8 @@ opus-pure = "0.2.4"
 [features]
 # The Rust layer's debugging switches (frame capture, pass recorder, counters).
 diagnostics = ["larp-gpu/diagnostics"]
-# The start tells the layer its native output through larp-core (larp_core::NATIVE_OUTPUT), which only the
-# released source has; cmake/RustGpu.cmake turns this on with LARP_RUST_SRC=release.
+# The start tells the layer its native output through larp-core (larp_core::NATIVE_OUTPUT), which the
+# released source and the AMD line have; cmake/RustGpu.cmake turns this on with LARP_RUST_SRC=release and amd.
 native-output = ["dep:larp-core"]
 # larp-gpu is the released source (cmake/RustGpu.cmake, LARP_RUST_SRC=release,
 # which writes a manifest with that path): the wrappers follow its interface.

@@ -154,8 +154,8 @@ pinned source):
 - `larp_rs_set_native_output`: `run.cpp`, where run.rs sets `larp_core::NATIVE_OUTPUT`, after the native
   ultrawide output (3440x1440, 5120x1440) is hooked into the title. The same call sets the C++ layer's own
   (`gpu::dxgi::set_native_output`). In the crate it is the feature `native-output` with an optional dependency
-  on larp-core, which `cmake/RustGpu.cmake` turns on for `LARP_RUST_SRC=release` and whose path it rewrites
-  with larp-gpu's.
+  on larp-core, which `cmake/RustGpu.cmake` turns on for `LARP_RUST_SRC=release` and `amd` (v1.2.4-amd has
+  `NATIVE_OUTPUT` and its run.rs sets it) and whose path it rewrites with larp-gpu's.
 - `larp_rs_hdr_display_info`: `hle/modules/display` reports HDR mode when the layer says the display shows it.
 - `larp_rs_mips_placed_row_prefix`: see the table above.
 
