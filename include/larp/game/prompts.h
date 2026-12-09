@@ -101,6 +101,10 @@ bool use_bound_keys(BoundKeys keys);
 /// outlines.
 [[nodiscard]] std::expected<std::vector<u8>, Refusal> key_caps(std::span<const u8> movie, const GlyphSource& glyph);
 
+/// `movie` with PlayStation symbols in the known icons, the lettering of
+/// L1, R1, L2, R2, L3 and R3 drawn with `glyph`'s outlines.
+[[nodiscard]] std::expected<std::vector<u8>, Refusal> playstation(std::span<const u8> movie, const GlyphSource& glyph);
+
 /// The parts the tests and the comparison with the Rust reach.
 namespace detail {
 
@@ -112,6 +116,14 @@ struct Icon {
   std::span<const PadControl> controls;
 };
 [[nodiscard]] std::span<const Icon> icons() noexcept;
+
+/// The icon movie, read: the movie, and each icon that may be drawn anew, as
+/// its number and its shapes back to front.
+struct Icons {
+  gfx::Movie movie;
+  std::vector<std::pair<u32, std::vector<u16>>> icons;
+};
+[[nodiscard]] std::expected<Icons, Refusal> read_icons(std::span<const u8> bytes);
 
 /// The controls an icon number pictures; empty for a number that is none.
 [[nodiscard]] std::optional<std::span<const PadControl>> controls(u32 number) noexcept;
@@ -189,7 +201,8 @@ namespace hook {
 ///
 /// `base` and `info` are the mapped and bound image of the build `offsets`
 /// belong to, and no title thread runs yet.
-[[nodiscard]] std::expected<void, std::string> install(uptr base, const pe::ImageInfo& info, HookOffsets offsets);
+[[nodiscard]] std::expected<void, std::string> install(uptr base, const pe::ImageInfo& info, HookOffsets offsets,
+                                                       Style style = Style::KeyCaps);
 
 namespace detail {
 
@@ -255,7 +268,8 @@ void movie_address(void* self, UiString* out, const Location* location);
 /// For tests: the title's two functions, as install keeps them; false when
 /// they were set already. `glyph`, when given, draws the labels in place of
 /// the host's fonts.
-bool set_title(BuildAddress* build_address, AssignString* assign_string, GlyphSource glyph = {});
+bool set_title(BuildAddress* build_address, AssignString* assign_string, GlyphSource glyph = {},
+               Style style = Style::KeyCaps);
 
 }  // namespace detail
 }  // namespace hook

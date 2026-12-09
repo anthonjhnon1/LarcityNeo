@@ -208,13 +208,9 @@ std::optional<std::unordered_map<u16, u32>> uses_of(std::span<const gfx::Sprite>
   return uses;
 }
 
-/// The icon movie, read: the movie, and each icon that may be drawn anew, as
-/// its number and its shapes back to front. An icon is left out when a shape
-/// of it is drawn elsewhere too, or is not one shape this module writes.
-struct Icons {
-  gfx::Movie movie;
-  std::vector<std::pair<u32, std::vector<u16>>> icons;
-};
+}  // namespace
+
+namespace detail {
 
 /// Reads `bytes` as the icon movie.
 std::expected<Icons, Refusal> read_icons(std::span<const u8> bytes) {
@@ -268,7 +264,7 @@ std::expected<Icons, Refusal> read_icons(std::span<const u8> bytes) {
   return Icons{.movie = std::move(*movie), .icons = std::move(icons)};
 }
 
-}  // namespace
+}  // namespace detail
 
 std::optional<std::string_view> key_label(u8 virtual_key) {
   static constexpr std::string_view LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
