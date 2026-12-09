@@ -23,6 +23,7 @@
 #include "graphics_mode.h"
 #include "host_name.h"
 #include "larp/core/config.h"
+#include "larp/core/i18n.h"
 #include "larp/core/log.h"
 #include "mods.h"
 #include "neo_switches.h"
@@ -82,10 +83,11 @@ int show_config() {
     return 1;
   }
   const std::string game = app::start::describe_game_dir(cfg->game_dir);
-  // The Rust's larp_core::i18n is not ported: this build's texts are English
-  // whatever `--lang` or the system asks for.
+  const std::string_view lang_tag = i18n::language();
+  const std::string_view lang_name = i18n::language_name(lang_tag).value_or("English");
   std::printf("build       : %s, %s\n", app::edition::build().c_str(), std::string(app::edition::kWhat).c_str());
-  std::printf("language    : en (English)\n");
+  std::printf("language    : %.*s (%.*s)\n", static_cast<int>(lang_tag.size()), lang_tag.data(),
+              static_cast<int>(lang_name.size()), lang_name.data());
   std::printf("game_dir    : %s\n", game.c_str());
   std::printf("cache_dir   : %s\n", utf8(cfg->cache_dir).c_str());
   std::printf("data_dir    : %s\n", utf8(cfg->data_dir).c_str());
@@ -121,8 +123,7 @@ int wmain(int argc, wchar_t** argv) {
     log_shutdown();
     return 2;
   }
-  if (cli->lang && *cli->lang != "en" && *cli->lang != "auto")
-    LARP_LOG(Warn, "larp", "--lang: this build has the English texts only", log_arg("lang", std::string_view(*cli->lang)));
+  i18n::initialize(cli->lang ? std::optional<std::string_view>(*cli->lang) : std::nullopt);
   // This program's file name, taken before a mod alias can stand in for it
   // (nvprofile.rs `own_name`).
   const std::string own = app::nvprofile::own_name();
