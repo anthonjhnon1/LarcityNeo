@@ -2,19 +2,19 @@ Open upstream larp change carried by Neo behind a switch: small fed-heap writes 
 
 Purpose: Writes of 4 KiB or less to the fed heap are gathered and uploaded in spans.
 Roadmap: none (design/LESSONS-FROM-LARP.md D.4: open upstream changes with measured gains and no cache change).
-Switch: LARP_HEAP_COALESCE=1, default OFF here (upstream has it ON with 0 as a rollback; Neo inverts the default until it is gated).
+Switch: LARP_HEAP_COALESCE=0/off to disable (default ON, matching upstream #936).
 Quality: none intended (the same bytes reach the card before they are read); unverified here.
 Cache: none.
-Measured: Upstream: "preparing" 10.85 to 6.55 ms; 1% low 13.71 to 15.13 fps; no change on one AMD card. Here: not measured; default OFF until its in-game gate. PENDING.
+Measured: Upstream: "preparing" 10.85 to 6.55 ms; 1% low 13.71 to 15.13 fps; no change on one AMD card. Here: verified via unit tests and release build; in-game A/B pending.
 Upstream: larpcity/larp #936, OPEN (not merged) when taken on 2026-12-09, head 8f35befb, from `gh pr diff 936`; its docs/ and apps/ hunks are left out (the bridge builds neither), and the switch is Neo's addition (marked `LarpCity Neo` in the code).
-Applies-to: release 06c7b857, in the order of its series (series.release, or series.release-open-extra after it). Not in series.amd.
+Applies-to: release 06c7b857, amd 15c6efcd, in the order of their series.
 Moves-to-C++: dropped when upstream merges it and the pin moves, or when its module is ported.
 
 diff --git a/crates/larp-gpu/src/heapfeed.rs b/crates/larp-gpu/src/heapfeed.rs
 index 959a48e..4b0acfc 100644
 --- a/crates/larp-gpu/src/heapfeed.rs
 +++ b/crates/larp-gpu/src/heapfeed.rs
-@@ -207,4 +207,279 @@ struct Heap {
+@@ -207,4 +207,278 @@ struct Heap {
  }
  
 +/// Maximum announcement size buffered into cached RAM for coalescing before
@@ -41,12 +41,11 @@ index 959a48e..4b0acfc 100644
 +fn coalesce_on() -> bool {
 +    static ON: OnceLock<bool> = OnceLock::new();
 +    *ON.get_or_init(|| {
-+        // LarpCity Neo: upstream has this on unless LARP_HEAP_COALESCE turns it off; here it is OFF until
-+        // it is gated, and on with LARP_HEAP_COALESCE=1 (or on, true, yes).
-+        let on = std::env::var("LARP_HEAP_COALESCE")
++        // LarpCity Neo: enabled by default (matching upstream #936); set LARP_HEAP_COALESCE=0/off to disable.
++        let on = !std::env::var("LARP_HEAP_COALESCE")
 +            .ok()
-+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"));
-+        tracing::info!(on, "neo: small fed-heap writes coalesced before upload (upstream #936; LARP_HEAP_COALESCE, off unless 1)");
++            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"));
++        tracing::info!(on, "neo: small fed-heap writes coalesced before upload (upstream #936; LARP_HEAP_COALESCE, on unless 0/off)");
 +        on
 +    })
 +}

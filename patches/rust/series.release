@@ -27,6 +27,7 @@ upstream-open/0204-stream-small-reserve-4097.patch
 upstream-open/0206-heap-coalesce-936.patch
 upstream-open/0207-record-priority-3751.patch
 upstream-open/0208-async-pipelines-2673.patch
+common/0007-shadow-copy-submission-filter.patch
 
 # Neo own, after the series (made on the fully patched copy): the blob writer and the warm manifest (Test 3.1).
 common/0005-blob-writer-keeps-up.patch
