@@ -185,6 +185,7 @@ target_sources(larp_gpu PRIVATE src/gpu/output_mode.cpp src/gpu/dof.cpp src/gpu/
   $<$<PLATFORM_ID:Windows>:src/gpu/texevents_objects_win.cpp>
   src/gpu/shadow.cpp
   $<$<PLATFORM_ID:Windows>:src/gpu/mips_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/gpu/wcdemand_win.cpp>
   src/gpu/regions.cpp src/gpu/bufobj.cpp src/gpu/shadow_table.cpp)
 
 # larp-gpu's memory-management cluster (design/PROGRESS.md rows 17zc on): hostmem.rs, cardmem.rs and texheap.rs.
@@ -487,6 +488,8 @@ if(LARP_TESTS)
     tests/unit/gpu/bufobj_test.cpp tests/unit/gpu/shadow_table_test.cpp)
   # larp-gpu's memory-management cluster.
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardmem_test.cpp)
+  # wcdemand.rs: the write-combined heap committed as it is used (on a reservation of the test's own).
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/gpu/wcdemand_test.cpp>)
   # larp-gpu: the frame-presentation modules.
   target_sources(larp_unit PRIVATE tests/unit/gpu/mfg_test.cpp
     tests/unit/gpu/framewaits_test.cpp tests/unit/gpu/planes_test.cpp
