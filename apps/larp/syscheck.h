@@ -46,7 +46,7 @@ struct Profile {
   std::optional<u64> budget_mb;  // what Windows lets this process use of it now
   std::string driver;            // the user-mode driver's version, as 32.0.15.6094
   u32 cards = 0;                 // the hardware adapters DXGI lists
-  std::optional<u32> shader_heap_mb;  // NVIDIA's shader cache size of the profile (not read by this build yet)
+  std::optional<u32> shader_heap_mb;  // NVIDIA's shader cache size of the profile (512 when driver default)
   std::optional<bool> on_battery;
   // The processor.
   std::string cpu;
