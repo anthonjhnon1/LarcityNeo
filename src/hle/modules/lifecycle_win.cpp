@@ -13,6 +13,7 @@
 #include "larp/core/platform.h"
 #include "larp/hle/gpu_hooks.h"
 #include "larp/hle/modules/placement.h"
+#include "larp/hle/modules/gameinput/sdl.h"
 
 #include <windows.h>
 
@@ -89,6 +90,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
   // A user close (close button, Alt+F4, window or taskbar menu); a console
   // title never sees one, nor a WM_CLOSE from it.
   if (message == WM_SYSCOMMAND && (wparam & 0xFFF0) == static_cast<WPARAM>(SC_CLOSE)) {
+    gameinput::sdl::release_for_shutdown();
     end_title("window closed", {});
     return 0;
   }

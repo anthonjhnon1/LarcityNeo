@@ -21,6 +21,7 @@
 #include "larp/hle/modules/placement.h"
 #include "larp/hle/modules/xasync.h"
 #include "larp/hle/pending.h"
+#include "larp/hle/runtime.h"
 
 #include <windows.h>
 
@@ -48,8 +49,6 @@ constexpr u32 kAsyncEnumeration = 1;
 /// Readings kept per device for next/previous lookups.
 constexpr usize kHistory = 32;
 constexpr std::chrono::milliseconds kPoll{8};
-
-constexpr u64 kRumbleSet = u64{1} << 32;
 
 bool has_key(std::span<const KeyState> keys, u8 vk) noexcept {
   for (const KeyState& k : keys) {
@@ -474,8 +473,12 @@ struct Hub {
   std::mutex rumbler_mutex;
   Rumbler rumbler;
   /// The motor levels the title asked for last and the rumble thread has not
-  /// set yet: kRumbleSet, the low motor's level << 16, the high's.
+  /// set yet: the low motor's level << 48, the high's << 32, the left
+  /// trigger's << 16, the right's.
   std::atomic<u64> rumble_wanted{0};
+  /// Whether the levels above were asked for since the rumble thread last
+  /// took them.
+  std::atomic<bool> rumble_pending{false};
   std::mutex state_mutex;
   State state;
   /// A device callback returned.
@@ -491,12 +494,12 @@ struct Hub {
   /// Sets on the host the newest motor levels the title asked for since the
   /// last time, on every host pad: they are all the one pad's.
   void rumble() {
-    const u64 wanted = rumble_wanted.exchange(0, std::memory_order_relaxed);
-    if ((wanted & kRumbleSet) != 0) {
-      std::lock_guard lock(rumbler_mutex);
-      for (usize slot = 0; slot < PADS; ++slot) {
-        rumbler(slot, static_cast<u16>((wanted >> 16) & 0xffff), static_cast<u16>(wanted & 0xffff));
-      }
+    if (!rumble_pending.exchange(false, std::memory_order_acquire)) return;
+    const u64 wanted = rumble_wanted.load(std::memory_order_relaxed);
+    std::lock_guard lock(rumbler_mutex);
+    for (usize slot = 0; slot < PADS; ++slot) {
+      rumbler(slot, static_cast<u16>((wanted >> 48) & 0xffff), static_cast<u16>((wanted >> 32) & 0xffff),
+              static_cast<u16>((wanted >> 16) & 0xffff), static_cast<u16>(wanted & 0xffff));
     }
   }
 
@@ -889,13 +892,14 @@ u32 device_status(const Device* self) {
   return hub.state.slots[self->index].connected ? kStatusConnected : 0;
 }
 
-// shortcut: trigger motors are dropped. XInput has none; SDL drives them
-// (`SDL_RumbleGamepadTriggers`) on pads that have them, and is not asked to.
-// The title sends trigger levels in slot 0x50.
+// shortcut: the trigger motors are SDL's alone (`SDL_RumbleGamepadTriggers`);
+// XInput has none and drops them.
 void set_rumble(const Device* self, const float* params) {
   if (self->index != PAD) return;
   const float low = params != nullptr ? params[0] : 0.0f;
   const float high = params != nullptr ? params[1] : 0.0f;
+  const float left_trigger = params != nullptr ? params[2] : 0.0f;
+  const float right_trigger = params != nullptr ? params[3] : 0.0f;
   const auto speed = [](float level) -> u64 {
     if (std::isnan(level)) return 0;
     return static_cast<u64>(static_cast<u16>(std::clamp(level, 0.0f, 1.0f) * 65535.0f));
@@ -904,8 +908,10 @@ void set_rumble(const Device* self, const float* params) {
   // rumble thread, which sets the newest on the host. The title calls this
   // from its input update; the host's call can block.
   const Instant asked = Clock::now();
-  const u64 wanted = kRumbleSet | (speed(low) << 16) | speed(high);
+  const u64 wanted =
+      (speed(low) << 48) | (speed(high) << 32) | (speed(left_trigger) << 16) | speed(right_trigger);
   self->hub->rumble_wanted.store(wanted, std::memory_order_relaxed);
+  self->hub->rumble_pending.store(true, std::memory_order_release);
   stats::rumble(since(asked));
 }
 
@@ -1048,10 +1054,412 @@ const void* const* reading_table() noexcept {
 
 }  // namespace
 
+namespace {
+
+constexpr uptr kApplyRva = 0xc16250;
+constexpr uptr kApplySlotRva = 0x65f1cf0;
+constexpr uptr kImageLimit = 0x40000000;
+constexpr u32 kEffectCount = 64;
+
+constexpr uptr kNotchCallSite = 0xd1ab6a;
+constexpr uptr kNotchProducer = 0xd1b510;
+constexpr uptr kNotchPlayerVehicle = 0x4dd7540;
+constexpr uptr kNotchControlMode = 0x74f3b0;
+constexpr uptr kNotchProfileChooser = 0xd1bc90;
+constexpr uptr kNotchProducerGate = 0xd1bab0;
+constexpr uptr kNotchSourceFind = 0xd1b0b0;
+constexpr uptr kNotchSourceGet = 0xd1b010;
+constexpr uptr kNotchComponent12 = 0x4ec2d10;
+constexpr uptr kNotchComponent17 = 0x4e24670;
+constexpr u32 kNotchSource = 1937662562;
+constexpr u32 kNotchSourceType = 3185043843;
+
+std::atomic<uptr> g_notch_base{0};
+std::atomic<uptr> g_notch_pad{0};
+std::atomic<bool> g_notch_active{false};
+std::atomic<u32> g_notch_recorded{0xbf800000};
+std::atomic<u32> g_notch_last{0xffffffff};
+
+std::atomic<uptr> g_apply_original{0};
+std::mutex g_effects_mutex;
+TriggerEffects g_effects;
+
+template <class T>
+T read_at(const void* address) {
+  T value{};
+  std::memcpy(&value, address, sizeof value);
+  return value;
+}
+
+constexpr TriggerEffect kEffectOff{0x05};
+
+TriggerEffect encode_multi_position(u8 mode, const std::array<u8, 10>& strengths, u8 frequency) {
+  TriggerEffect effect{};
+  u32 mask = 0;
+  u32 packed = 0;
+  for (usize zone = 0; zone < 10; ++zone) {
+    const u8 strength = strengths[zone];
+    if (strength == 0) continue;
+    mask |= 1u << zone;
+    const u32 force = static_cast<u32>((strength < 8 ? strength : 8) - 1);
+    packed |= force << (3 * zone);
+  }
+  if (mask == 0) return kEffectOff;
+  effect[0] = mode;
+  effect[1] = static_cast<u8>(mask & 0xFF);
+  effect[2] = static_cast<u8>((mask >> 8) & 0x03);
+  effect[3] = static_cast<u8>(packed & 0xFF);
+  effect[4] = static_cast<u8>((packed >> 8) & 0xFF);
+  effect[5] = static_cast<u8>((packed >> 16) & 0xFF);
+  effect[6] = static_cast<u8>((packed >> 24) & 0xFF);
+  effect[9] = frequency;
+  return effect;
+}
+
+TriggerEffect decode_trigger_effect(i32 kind, const std::array<u8, 16>& values) {
+  std::array<u8, 10> strengths{};
+  switch (kind) {
+    case 2:
+      return kEffectOff;
+    case 3: {
+      const usize position = std::min<usize>(values[0], 9);
+      const u8 strength = std::min<u8>(values[1], 8);
+      for (usize zone = position; zone < strengths.size(); ++zone) strengths[zone] = strength;
+      return encode_multi_position(0x21, strengths, 0);
+    }
+    case 4: {
+      const u8 start = std::clamp<u8>(values[0], 2, 7);
+      const u8 end = std::clamp<u8>(values[1], static_cast<u8>(start + 1), 8);
+      const u8 strength = std::min<u8>(values[2], 8);
+      if (strength == 0) return kEffectOff;
+      TriggerEffect effect{};
+      const u16 mask = static_cast<u16>((1u << start) | (1u << end));
+      effect[0] = 0x25;
+      effect[1] = static_cast<u8>(mask & 0xFF);
+      effect[2] = static_cast<u8>((mask >> 8) & 0x03);
+      effect[3] = static_cast<u8>((strength - 1) & 7);
+      return effect;
+    }
+    case 5: {
+      const u8 frequency = values[2];
+      if (frequency == 0) return kEffectOff;
+      const usize position = std::min<usize>(values[0], 9);
+      const u8 amplitude = std::min<u8>(values[1], 8);
+      for (usize zone = position; zone < strengths.size(); ++zone) strengths[zone] = amplitude;
+      TriggerEffect effect = encode_multi_position(0x26, strengths, frequency);
+      if (effect[0] == 0x26) effect[9] = frequency;
+      return effect;
+    }
+    case 7:
+      std::copy_n(values.begin(), strengths.size(), strengths.begin());
+      return encode_multi_position(0x21, strengths, 0);
+    case 8: {
+      const u8 start = std::min<u8>(values[0], 8);
+      const u8 end = std::clamp<u8>(values[1], static_cast<u8>(start + 1), 9);
+      const float slope = (static_cast<float>(values[3]) - static_cast<float>(values[2])) /
+                          static_cast<float>(end - start);
+      for (usize zone = start; zone <= end; ++zone) {
+        strengths[zone] = static_cast<u8>(std::lround(static_cast<float>(values[2]) +
+                                                      slope * static_cast<float>(zone - start)));
+      }
+      for (usize zone = static_cast<usize>(end) + 1; zone < strengths.size(); ++zone) strengths[zone] = values[3];
+      return encode_multi_position(0x21, strengths, 0);
+    }
+    case 9: {
+      if (values[0] == 0) return kEffectOff;
+      std::copy_n(values.begin() + 1, strengths.size(), strengths.begin());
+      return encode_multi_position(0x26, strengths, values[0]);
+    }
+    default:
+      return TriggerEffect{};
+  }
+}
+
+void capture(uptr base, const void* list) {
+  TriggerEffects found = adaptive_triggers();
+  if (list == nullptr) return;
+  const auto objects = read_at<const u8* const*>(list);
+  const u32 count = read_at<u32>(static_cast<const u8*>(list) + 8);
+  if (objects == nullptr || count == 0 || count > kEffectCount) return;
+  const auto in_image = [base](uptr address, uptr size) {
+    if (address < base) return false;
+    const uptr offset = address - base;
+    return offset <= kImageLimit && size <= kImageLimit - offset;
+  };
+  static std::mutex seen_mutex;
+  static std::vector<std::pair<i32, u32>> seen;
+  for (u32 index = 0; index < count; ++index) {
+    const u8* object = read_at<const u8*>(objects + index);
+    if (object == nullptr) continue;
+    const uptr vtable = read_at<uptr>(object);
+    if (!in_image(vtable, 16)) continue;
+    const uptr getter = read_at<uptr>(reinterpret_cast<const u8*>(vtable) + sizeof(uptr));
+    if (!in_image(getter, 1)) continue;
+    const auto type_of = reinterpret_cast<i32 (*)(const void*)>(getter);
+    const i32 kind = type_of(object);
+    const u32 target = read_at<u32>(object + 8);
+    if (target == 2 || target == 3 || target == 4) g_notch_active.store(true, std::memory_order_relaxed);
+    std::array<u8, 16> values{};
+    std::memcpy(values.data(), object + 0x10, values.size());
+    bool first = false;
+    {
+      std::lock_guard lock(seen_mutex);
+      const std::pair<i32, u32> key{kind, target};
+      if (seen.size() < 64 && std::find(seen.begin(), seen.end(), key) == seen.end()) {
+        seen.push_back(key);
+        first = true;
+      }
+    }
+    if (first) {
+      LARP_LOG(Info, "gameinput", "adaptive triggers: first effect of kind for target", log_arg("kind", kind),
+               log_arg("target", target));
+    }
+    if (target == 2 || target == 3) {
+      const TriggerEffect built = decode_trigger_effect(kind, values);
+      if (built[0] == 0) continue;
+      TriggerEffect& effect = target == 2 ? found.left : found.right;
+      effect = built[0] == 0x05 ? TriggerEffect{} : built;
+    } else if (target == 4) {
+      if (kind == 1) found.lightbar = std::array<u8, 3>{values[0], values[1], values[2]};
+      if (kind == 2) found.lightbar = std::array<u8, 3>{0, 0, 0x40};
+    }
+  }
+  set_adaptive_triggers(found);
+}
+
+u8 apply_hook(void* pad, const void* list) {
+  const uptr original = g_apply_original.load(std::memory_order_acquire);
+  if (original == 0) return 0;
+  const auto forward = reinterpret_cast<u8 (*)(void*, const void*)>(original);
+  const u8 result = forward(pad, list);
+  g_notch_pad.store(reinterpret_cast<uptr>(pad), std::memory_order_relaxed);
+  if (const std::optional<uptr> base = runtime::main_image()) capture(*base, list);
+  return result;
+}
+
+bool image_holds(uptr base, uptr offset, uptr size) noexcept {
+  if (base > ~static_cast<uptr>(0) - kImageLimit) return false;
+  const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+  if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew < static_cast<LONG>(sizeof(IMAGE_DOS_HEADER))) return false;
+  const uptr nt_offset = static_cast<uptr>(dos->e_lfanew);
+  if (nt_offset > kImageLimit - sizeof(IMAGE_NT_HEADERS)) return false;
+  const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + nt_offset);
+  if (nt->Signature != IMAGE_NT_SIGNATURE) return false;
+  const uptr image = static_cast<uptr>(nt->OptionalHeader.SizeOfImage);
+  if (image == 0 || image > kImageLimit || offset > image || size > image - offset) return false;
+  return true;
+}
+
+void install_adaptive_triggers() {
+  static std::atomic<bool> installed{false};
+  const std::optional<uptr> base = runtime::main_image();
+  if (!base || installed.load(std::memory_order_acquire)) return;
+  if (!image_holds(*base, kApplySlotRva, sizeof(uptr)) || !image_holds(*base, kApplyRva, 1)) {
+    LARP_LOG(Warn, "gameinput", "adaptive triggers: the pad apply slot is outside the title image");
+    return;
+  }
+  auto* slot = reinterpret_cast<uptr*>(*base + kApplySlotRva);
+  const uptr original = *base + kApplyRva;
+  if (*static_cast<volatile uptr*>(slot) != original) {
+    LARP_LOG(Warn, "gameinput", "adaptive triggers: the pad apply slot does not match the title image");
+    return;
+  }
+  DWORD old = 0;
+  if (VirtualProtect(slot, sizeof(uptr), PAGE_READWRITE, &old) == 0) {
+    LARP_LOG(Warn, "gameinput", "adaptive triggers: could not make the pad apply slot writable");
+    return;
+  }
+  g_apply_original.store(original, std::memory_order_release);
+  *static_cast<volatile uptr*>(slot) = reinterpret_cast<uptr>(&apply_hook);
+  DWORD restored = 0;
+  VirtualProtect(slot, sizeof(uptr), old, &restored);
+  installed.store(true, std::memory_order_release);
+  LARP_LOG(Info, "gameinput", "adaptive triggers: forwarding the title's DualSense effects");
+}
+
+bool notch_decide(u8 klass, bool gated, bool geared, float throttle, float& recorded) noexcept {
+  if (!gated) return false;
+  if (klass >= 9 && klass <= 11) return true;
+  if (geared) {
+    recorded = throttle;
+    return true;
+  }
+  if (recorded + 0.1f > throttle && throttle > recorded - 0.1f) return true;
+  recorded = -1.0f;
+  return false;
+}
+
+float notch_throttle() noexcept {
+  const uptr pad = g_notch_pad.load(std::memory_order_relaxed);
+  if (pad == 0) return -1.0f;
+  const float value = read_at<float>(reinterpret_cast<const void*>(pad + 0x4c));
+  if (!std::isfinite(value)) return -1.0f;
+  return std::clamp(value, -1.0f, 1.0f);
+}
+
+void notch(uptr owner, uptr player) {
+  if (owner == 0 || player == 0) return;
+  const uptr base = g_notch_base.load(std::memory_order_relaxed);
+  if (base == 0) return;
+  const auto at = [base](uptr offset) { return base + offset; };
+  const u32 player_id = read_at<u32>(reinterpret_cast<const void*>(player + 156));
+  const uptr holder = reinterpret_cast<uptr (*)(u32)>(at(kNotchPlayerVehicle))(player_id);
+  if (holder == 0 || (read_at<u8>(reinterpret_cast<const void*>(holder + 16)) & 0x20) == 0) return;
+  const uptr vehicle = read_at<uptr>(reinterpret_cast<const void*>(holder + 2200));
+  if (vehicle == 0) return;
+  const u8 klass = read_at<u8>(reinterpret_cast<const void*>(vehicle + 250));
+  if (klass == 8) return;
+  const u32 vehicle_id = read_at<u32>(reinterpret_cast<const void*>(vehicle + 156));
+  const u32 mode = reinterpret_cast<u32 (*)(uptr)>(at(kNotchControlMode))(player);
+  const bool simple = (mode & ~2u) == 0 || mode == 3;
+  u32 key = 0;
+  u32 other = 0;
+  reinterpret_cast<u64 (*)(uptr, u32*, u32*, u8)>(at(kNotchProfileChooser))(vehicle, &key, &other, simple ? 1 : 0);
+  const bool gated = reinterpret_cast<u8 (*)(u32, u64, u8)>(at(kNotchProducerGate))(player_id, vehicle_id, klass) != 0;
+  const uptr component12 = reinterpret_cast<uptr (*)(u32)>(at(kNotchComponent12))(vehicle_id);
+  const bool flagged = component12 == 0 || read_at<u8>(reinterpret_cast<const void*>(component12 + 0x14d)) != 0;
+  const uptr component17 = reinterpret_cast<uptr (*)(u32)>(at(kNotchComponent17))(vehicle_id);
+  const bool geared = component17 != 0 &&
+                      read_at<u16>(reinterpret_cast<const void*>(component17 + 0x5d0)) != 0xffff &&
+                      read_at<u16>(reinterpret_cast<const void*>(component17 + 0x5d8)) != 0xffff;
+  const float throttle = notch_throttle();
+  u32 bits = g_notch_recorded.load(std::memory_order_relaxed);
+  float recorded = 0.0f;
+  std::memcpy(&recorded, &bits, sizeof recorded);
+  const bool apply = notch_decide(klass, gated && flagged, geared, throttle, recorded);
+  std::memcpy(&bits, &recorded, sizeof bits);
+  g_notch_recorded.store(bits, std::memory_order_relaxed);
+
+  const uptr registry = owner + 704;
+  u8 handle[4]{};
+  reinterpret_cast<u64 (*)(uptr, u8*, u32)>(at(kNotchSourceFind))(registry, handle, kNotchSource);
+  if (handle[2] == 0 || static_cast<u16>(handle[0] | (handle[1] << 8)) == 0) return;
+  const u8 key_handle[4]{handle[0], handle[1], handle[2], 0};
+  uptr got[2]{};
+  reinterpret_cast<u64 (*)(uptr, uptr*, const u8*)>(at(kNotchSourceGet))(registry, got, key_handle);
+  const uptr refs = got[0];
+  const uptr source = got[1];
+  if (source == 0) return;
+  const uptr* table = read_at<const uptr*>(reinterpret_cast<const void*>(source));
+  auto* busy = reinterpret_cast<std::atomic<i32>*>(owner + 744);
+  if (reinterpret_cast<u8 (*)(uptr, u32)>(table[0])(source, kNotchSourceType) != 0) {
+    busy->fetch_add(1, std::memory_order_seq_cst);
+    reinterpret_cast<std::atomic<i32>*>(refs)->fetch_sub(1, std::memory_order_seq_cst);
+    if (apply) {
+      reinterpret_cast<void (*)(uptr, u32)>(table[10])(source, key);
+    } else {
+      *reinterpret_cast<u8*>(source + 24) = 0;
+    }
+    busy->fetch_sub(1, std::memory_order_seq_cst);
+  } else {
+    reinterpret_cast<std::atomic<i32>*>(refs)->fetch_sub(1, std::memory_order_seq_cst);
+  }
+
+  const u32 state = static_cast<u32>(klass) | (static_cast<u32>(gated) << 8) | (static_cast<u32>(flagged) << 9) |
+                    (static_cast<u32>(geared) << 10) | (static_cast<u32>(apply) << 11) | ((key & 0xfff) << 12);
+  if (g_notch_last.exchange(state, std::memory_order_relaxed) != state) {
+    LARP_LOG(Info, "gameinput", "R2 notch (PS5 vehicle block)", log_arg("class", static_cast<u32>(klass)),
+             log_arg("gate", gated), log_arg("geared", geared), log_arg("throttle", throttle),
+             log_arg("apply", apply), log_arg("key", key));
+  }
+}
+
+u8 notch_producer(uptr owner, uptr player) {
+  const uptr base = g_notch_base.load(std::memory_order_acquire);
+  if (base == 0) return 0;
+  const u8 result = reinterpret_cast<u8 (*)(uptr, uptr)>(base + kNotchProducer)(owner, player);
+  if (g_notch_active.load(std::memory_order_relaxed)) notch(owner, player);
+  return result;
+}
+
+void* page_near(uptr target) noexcept {
+  SYSTEM_INFO info{};
+  GetSystemInfo(&info);
+  const uptr step = info.dwAllocationGranularity != 0 ? info.dwAllocationGranularity : 0x10000;
+  constexpr uptr kReach = 0x7fff0000;
+  const uptr start = target & ~(step - 1);
+  for (uptr address = start; address >= step && start - address <= kReach; address -= step) {
+    if (void* page = VirtualAlloc(reinterpret_cast<void*>(address), step, MEM_RESERVE | MEM_COMMIT,
+                                  PAGE_EXECUTE_READWRITE)) {
+      return page;
+    }
+  }
+  for (uptr address = start + step; address - start <= kReach; address += step) {
+    if (void* page = VirtualAlloc(reinterpret_cast<void*>(address), step, MEM_RESERVE | MEM_COMMIT,
+                                  PAGE_EXECUTE_READWRITE)) {
+      return page;
+    }
+  }
+  return nullptr;
+}
+
+void install_vehicle_notch() {
+  static std::atomic<bool> installed{false};
+  const std::optional<uptr> base = runtime::main_image();
+  if (!base || installed.load(std::memory_order_acquire)) return;
+  if (!image_holds(*base, kNotchCallSite, 5) || !image_holds(*base, kNotchProducer, 1)) {
+    LARP_LOG(Warn, "gameinput", "R2 notch: the vehicle producer call is outside the title image");
+    return;
+  }
+  auto* site = reinterpret_cast<u8*>(*base + kNotchCallSite);
+  const i32 rel = read_at<i32>(site + 1);
+  const uptr called = *base + kNotchCallSite + 5 + static_cast<uptr>(static_cast<iptr>(rel));
+  if (*site != 0xe8 || called != *base + kNotchProducer) {
+    LARP_LOG(Warn, "gameinput", "R2 notch: not installed, the call is not the expected one");
+    return;
+  }
+  auto* page = static_cast<u8*>(page_near(*base + kNotchCallSite));
+  if (page == nullptr) {
+    LARP_LOG(Warn, "gameinput", "R2 notch: not installed, no page near the image");
+    return;
+  }
+  const uptr hook = reinterpret_cast<uptr>(&notch_producer);
+  page[0] = 0x48;
+  page[1] = 0xb8;
+  std::memcpy(page + 2, &hook, sizeof hook);
+  page[10] = 0xff;
+  page[11] = 0xe0;
+  DWORD old = 0;
+  if (VirtualProtect(page, 16, PAGE_EXECUTE_READ, &old) == 0) {
+    LARP_LOG(Warn, "gameinput", "R2 notch: not installed, the trampoline stays writable");
+    return;
+  }
+  const auto distance = static_cast<i64>(reinterpret_cast<uptr>(page)) - static_cast<i64>(*base + kNotchCallSite + 5);
+  if (distance < -0x7fff0000 || distance > 0x7fff0000) {
+    LARP_LOG(Warn, "gameinput", "R2 notch: not installed, the trampoline is out of reach");
+    return;
+  }
+  if (VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old) == 0) {
+    LARP_LOG(Warn, "gameinput", "R2 notch: not installed, the call would not become writable");
+    return;
+  }
+  const i32 patch = static_cast<i32>(distance);
+  std::memcpy(site + 1, &patch, sizeof patch);
+  DWORD restored = 0;
+  VirtualProtect(site, 5, old, &restored);
+  g_notch_base.store(*base, std::memory_order_release);
+  installed.store(true, std::memory_order_release);
+  LARP_LOG(Info, "gameinput", "R2 notch: the PS5 vehicle block runs after the title's vehicle trigger producer");
+}
+
+}  // namespace
+
+TriggerEffects adaptive_triggers() noexcept {
+  std::lock_guard lock(g_effects_mutex);
+  return g_effects;
+}
+
+void set_adaptive_triggers(const TriggerEffects& effects) noexcept {
+  std::lock_guard lock(g_effects_mutex);
+  g_effects = effects;
+}
+
 Hresult GameInputCreate(const Object** out) {
   LARP_LOG(Debug, "gameinput", "GameInputCreate: called");
-  on_window_input(&mnk::window_message);
   if (out == nullptr) return xasync::kInvalidArg;
+  install_adaptive_triggers();
+  install_vehicle_notch();
+  on_window_input(&mnk::window_message);
   *out = &the_hub()->object;
   return xgameruntime::kOk;
 }
@@ -1242,7 +1650,7 @@ std::optional<PadState> Host::pad(usize slot) {
 std::vector<KeyState> Host::keys() { return host::keys(); }
 
 Rumbler Host::rumbler() const {
-  return [](usize slot, u16 low, u16 high) {
+  return [](usize slot, u16 low, u16 high, u16, u16) {
     // Every slot is asked to rumble; XInput is slow on an empty one.
     if (!g_connected[slot].load(std::memory_order_relaxed)) return;
     XInputVibration speeds{low, high};

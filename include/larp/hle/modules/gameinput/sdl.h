@@ -79,4 +79,7 @@ struct Raw {
 /// there are open, the source over them; why not, when it does not start.
 [[nodiscard]] std::expected<std::unique_ptr<Source>, std::string> start();
 
+/// Resets the DualSense effects before the host starts ending the title.
+void release_for_shutdown();
+
 }  // namespace larp::hle::gameinput::sdl
