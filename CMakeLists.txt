@@ -91,7 +91,8 @@ if(NOT NEO_RELEASE)
 endif()
 
 larp_library(larp_pe
-  src/pe/image.cpp)
+  src/pe/image.cpp
+  src/pe/implib.cpp)
 target_link_libraries(larp_pe PUBLIC larp_core)
 
 larp_library(larp_game
@@ -350,6 +351,8 @@ if(WIN32)
   target_sources(larp PRIVATE apps/larp/start.cpp)
   # `larp nv-profile` (nvprofile.rs).
   target_sources(larp PRIVATE apps/larp/nvprofile.cpp)
+  # `larp lib-exports` (inspect.rs).
+  target_sources(larp PRIVATE apps/larp/lib_exports.cpp)
   # `larp zip-logs` (ziplogs.rs).
   target_sources(larp PRIVATE apps/larp/ziplogs.cpp)
   target_link_libraries(larp PRIVATE setupapi)
@@ -469,6 +472,7 @@ if(LARP_TESTS)
     tests/unit/shader/resource_test.cpp
     tests/unit/shader/emit_test.cpp
     tests/unit/pe/image_test.cpp
+    tests/unit/pe/implib_test.cpp
     tests/unit/formats/bcpack_test.cpp
     tests/unit/formats/xma_test.cpp
     tests/unit/formats/texture_test.cpp
@@ -518,6 +522,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/ziplogs_test.cpp apps/larp/ziplogs.cpp)
   # `larp nv-profile` on a driver of the test's own: none reaches nvapi64.dll.
   target_sources(larp_unit PRIVATE tests/unit/apps/nvprofile_test.cpp apps/larp/nvprofile.cpp)
+  target_sources(larp_unit PRIVATE apps/larp/lib_exports.cpp)
   add_test(NAME larp_unit COMMAND larp_unit)
 
   add_executable(pe_inspect tools/pe_inspect.cpp)
