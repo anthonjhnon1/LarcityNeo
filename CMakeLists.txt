@@ -82,6 +82,13 @@ larp_library(larp_formats
   src/formats/gfx.cpp
   ${LARP_BCPACK_CPP})
 target_link_libraries(larp_formats PUBLIC larp_core)
+# MSVC 19.52 at /O2 miscompiles fixed-Huffman decoding in deflate.cpp (#28);
+# disabling the SSA optimizer for this single TU avoids the miscompilation
+# while keeping hot-loop lambda inlining intact.
+if(MSVC AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 19.50)
+  set_source_files_properties(src/formats/deflate.cpp TARGET_DIRECTORY larp_formats
+    PROPERTIES COMPILE_OPTIONS "/d2SSAOptimizer-")
+endif()
 
 # The tree this binary was built from, for `ensure_outside_repo`'s first rule (a developer's cache folder below
 # the tree). Not in a test release (-DNEO_RELEASE=ON): the path of the build machine does not go into a
