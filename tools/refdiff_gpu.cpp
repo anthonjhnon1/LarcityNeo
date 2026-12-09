@@ -28,6 +28,7 @@
 #include "larp/gpu/output_mode.h"
 #include "larp/gpu/mips.h"
 #include "larp/gpu/shadow.h"
+#include "larp/gpu/slotfree.h"
 #include "larp/gpu/shadow_table.h"
 #include "larp/gpu/ownedslab.h"
 #include "larp/gpu/regions.h"
@@ -1575,6 +1576,47 @@ int gpu_shadow_table_cases(u64 n) {
   return 0;
 }
 
+// `refdiff gpu-slotfree <n>` (refdiff-rs gpu_slotfree.rs): the queue of freed
+// view slots: pushes, frames, submissions started and finished, and what
+// each take_ready gives back.
+int gpu_slotfree_cases(u64 n) {
+  namespace sf = gpu::slotfree;
+  Mix m{537};
+  const auto pick = [&m](u64 below) { return m.next() % below; };
+  for (u64 c = 0; c < n; ++c) {
+    std::printf("%llu", ull(c));
+    sf::detail::Queue q;
+    u64 slot = 0x1000, frame = 0, started = 0, finished = 0;
+    for (int step = 0; step < 60; ++step) {
+      switch (pick(6)) {
+        case 0:
+        case 1: {
+          const u64 k = pick(200) == 0 ? sf::kLimit + pick(20) : 1 + pick(4);
+          for (u64 i = 0; i < k; ++i) {
+            slot += 0x20;
+            q.push(slot, frame);
+          }
+          break;
+        }
+        case 2: frame += 1 + pick(2); break;
+        case 3: started += pick(3); break;
+        default: {
+          const u64 f = finished + pick(3);
+          finished = f < started ? f : started;
+          break;
+        }
+      }
+      const sf::detail::Ready r = q.take_ready(frame, started, finished);
+      u64 x = 0;
+      for (const u64 s : r.slots) x = std::rotl(x, 5) ^ s;
+      std::printf(" %llu:%llx:%llu:%llu:%llu:%llu", ull(r.slots.size()), ull(x), ull(r.early), ull(r.waited_frames),
+                  ull(q.entries().size()), ull(q.stamped()));
+    }
+    std::printf("\n");
+  }
+  return 0;
+}
+
 }  // namespace
 
 // The modes of this file; -1 where `argv[1]` is none of them.
@@ -1595,5 +1637,6 @@ int gpu_run(int argc, char** argv) {
   if (argc >= 3 && std::strcmp(argv[1], "gpu-shadow-table") == 0)
     return gpu_shadow_table_cases(std::strtoull(argv[2], nullptr, 10));
   if (argc >= 3 && std::strcmp(argv[1], "gpu-regions") == 0) return gpu_regions_cases(std::strtoull(argv[2], nullptr, 10));
+  if (argc >= 3 && std::strcmp(argv[1], "gpu-slotfree") == 0) return gpu_slotfree_cases(std::strtoull(argv[2], nullptr, 10));
   return -1;
 }
