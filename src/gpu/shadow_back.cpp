@@ -59,7 +59,10 @@ Job next_job(std::vector<Batch>& batches) {
 }
 
 Workers& workers() {
-  static Workers w;
+  // Never destroyed, as the Rust's statics are: the detached threads below
+  // wait on its mutex and condition variable until the process ends, and a
+  // static's destructor at exit would destroy them under those waits.
+  static Workers& w = *new Workers;
   static std::once_flag started;
   std::call_once(started, [] {
     const unsigned cores = std::thread::hardware_concurrency();
