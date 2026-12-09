@@ -53,6 +53,7 @@
 #include "larp/hle/mapmouse.h"
 #include "larp/hle/mousehook.h"
 #include "larp/hle/registry.h"
+#include "larp/hle/modules/bink.h"
 #include "larp/hle/resolver.h"
 #include "larp/hle/runtime.h"
 #include "larp/hle/settings.h"
@@ -180,7 +181,9 @@ struct LateDlls {
         fresh = std::move(*loaded);
         const hle::HleResolver hle_resolver{hle::HostPolicy(host)};
         const loader::WithTitleDlls old(hle_resolver, mapped);
-        const loader::WithTitleDlls resolver(old, fresh);
+        const loader::WithTitleDlls with_fresh(old, fresh);
+        // As at startup: Bink imports of DLLs loaded later too.
+        const hle::bink::SkipMovies resolver(with_fresh);
         for (const auto& [name, dll] : fresh) {
           say("title dll      {} at {:#x} (loaded by the title)", name, dll.base());
           const Result<BindReport> report = dll.bind_imports(resolver, policy);
@@ -362,11 +365,10 @@ int run(const RunArgs& args) {
 
   const UnimplementedPolicy policy =
       args.unimplemented == Unimplemented::Trap ? UnimplementedPolicy::Trap : UnimplementedPolicy::ReturnZero;
-  // The Rust puts the title's Bink exports behind its movie skipper here
-  // (larp-hle modules/bink.rs, LARP_SKIP_BINK / LARP_SKIP_INTRO), and for
-  // DLLs loaded later in `LateDlls::load`; that module is not ported, the
-  // imports are bound as before.
-  const loader::WithTitleDlls with_dlls(resolver, dlls);
+  // The title's Bink exports go through the movie skipper when
+  // LARP_SKIP_BINK / LARP_SKIP_INTRO ask for it (bound as before otherwise).
+  const loader::WithTitleDlls with_dlls_raw(resolver, dlls);
+  const hle::bink::SkipMovies with_dlls(with_dlls_raw);
   BindReport total;
   const auto bind = [&](std::string_view name, const LoadedImage& what) -> bool {
     Result<BindReport> report = what.bind_imports(with_dlls, policy);
