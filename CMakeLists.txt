@@ -37,6 +37,26 @@ if(WIN32)
   endif()
 endif()
 
+# libopus 1.5.2 (BSD-3-Clause, third_party/opus): Opus audio decoding for xapu.dll
+# (formats/opus.h, hle/modules/apu.h), in place of the Rust bridge's opus-pure crate.
+# Added before our warning flags, as Zydis.
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_DRED OFF CACHE BOOL "" FORCE)
+set(OPUS_OSCE OFF CACHE BOOL "" FORCE)
+set(OPUS_ENABLE_FLOAT_API ON CACHE BOOL "" FORCE)
+set(OPUS_FIXED_POINT OFF CACHE BOOL "" FORCE)
+set(larp_saved_build_testing "${BUILD_TESTING}")
+set(BUILD_TESTING OFF)
+add_subdirectory(third_party/opus EXCLUDE_FROM_ALL SYSTEM)
+set(BUILD_TESTING "${larp_saved_build_testing}")
+if(MSVC)
+  target_compile_options(opus PRIVATE /w)
+endif()
+
 if(MSVC)
   # C++ only: MASM (loader/replay_thunk.asm) takes none of these.
   add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX;/permissive-;/Zc:__cplusplus;/Zc:preprocessor;/utf-8;/EHsc;/GR-;/wd4324>")
@@ -78,10 +98,11 @@ larp_library(larp_formats
   src/formats/deflate.cpp
   src/formats/bcpack.cpp
   src/formats/xma.cpp
+  src/formats/opus.cpp
   src/formats/texture.cpp
   src/formats/gfx.cpp
   ${LARP_BCPACK_CPP})
-target_link_libraries(larp_formats PUBLIC larp_core)
+target_link_libraries(larp_formats PUBLIC larp_core PRIVATE opus)
 
 # The tree this binary was built from, for `ensure_outside_repo`'s first rule (a developer's cache folder below
 # the tree). Not in a test release (-DNEO_RELEASE=ON): the path of the build machine does not go into a
@@ -471,6 +492,7 @@ if(LARP_TESTS)
     tests/unit/pe/image_test.cpp
     tests/unit/formats/bcpack_test.cpp
     tests/unit/formats/xma_test.cpp
+    tests/unit/formats/opus_test.cpp
     tests/unit/formats/texture_test.cpp
     tests/unit/formats/deflate_test.cpp
     tests/unit/formats/gfx_test.cpp
@@ -522,6 +544,11 @@ if(LARP_TESTS)
 
   add_executable(pe_inspect tools/pe_inspect.cpp)
   target_link_libraries(pe_inspect PRIVATE larp_pe)
+
+  if(WIN32)
+    add_executable(apu_smoke EXCLUDE_FROM_ALL tools/apu_smoke.cpp)
+    target_link_libraries(apu_smoke PRIVATE larp_hle larp_formats)
+  endif()
 
   # The refdiff tests below run cmake/RefdiffGolden.cmake, which splits ARGS at spaces as a command line: a
   # path of the source tree in ARGS is written in quotes, so a checkout at a path with a space in it is one

@@ -22,8 +22,6 @@ larp-gpu = { path = "../../ref/src/crates/larp-gpu" }
 # What the start tells the layer through larp-core (the feature `native-output`).
 larp-core = { path = "../../ref/src/crates/larp-core", optional = true }
 tracing = "0.1.44"
-# Opus decoding for the C++ runtime's xapu.dll (src/opus.rs), as larp-hle's.
-opus-pure = "0.2.4"
 # The allocator of the released larp.exe (its apps/larp main.rs), for this library's Rust allocations and
 # for larp_rs_alloc (src/heap.rs; the feature `mimalloc`). The version of the released Cargo.lock.
 mimalloc = { version = "0.1.52", default-features = false, optional = true }

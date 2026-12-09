@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "larp/core/log.h"
+#include "larp/formats/opus.h"
 #include "larp/hle/modules/apu.h"
 #include "larp/hle/modules/xmem.h"
 #include "larp/hle/settings.h"
@@ -55,11 +56,6 @@ std::string text_from(F&& give) {
   return text;
 }
 
-void* opus_create(u32 channels) { return larp_rs_opus_new(channels); }
-i32 opus_decode(void* decoder, const u8* packet, usize len, f32* pcm, usize max_frames) {
-  return larp_rs_opus_decode(decoder, packet, len, pcm, max_frames);
-}
-
 constexpr std::string_view kBvhDll = "xboxbvhbuilder";
 constexpr std::string_view kFfxDll = "amd_fidelityfx_loader_xbox";
 
@@ -83,6 +79,13 @@ constexpr Upscaler kUpscalers[] = {{1, 0, "DLSS"}, {2, 1, "FSR"}, {3, 3, "DittoS
 void install_runtime() {
   // The settings menu over the game: its panel, status lines and the first-person view.
   install_menu_host();
+  // Native C++ Opus decoder (libopus, formats/opus.h) for xapu.dll.
+  hle::apu::set_decoder(hle::apu::Decoder{
+      .create = &opus::create_decoder,
+      .destroy = &opus::destroy_decoder,
+      .reset = &opus::reset_decoder,
+      .decode = &opus::decode_packet,
+  });
 #if defined(LARP_RUST_GPU)
   // XMemAllocDefault's blocks from the bridge's allocator, as the release's (std::alloc::alloc: mimalloc
   // unless LARP_SYSTEM_HEAP=1 or a build without it). LARP_XMEM_SYSTEM_HEAP=1 keeps the C runtime's heap
@@ -98,12 +101,6 @@ void install_runtime() {
                          system_heap ? "the C runtime's heap" : "the bridge's allocator",
                          larp_rs_heap() == 1 ? "mimalloc" : "the process heap"));
   }
-  hle::apu::set_decoder(hle::apu::Decoder{
-      .create = &opus_create,
-      .destroy = &larp_rs_opus_free,
-      .reset = &larp_rs_opus_reset,
-      .decode = &opus_decode,
-  });
   hle::settings::set_layer(hle::settings::Layer{
       .reflex_set = &larp_rs_reflex_set,
 #if defined(LARP_FLAVOR_AMD)

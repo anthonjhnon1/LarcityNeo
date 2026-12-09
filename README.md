@@ -23,7 +23,7 @@ The regular LarpCity is a Rust program. Neo is its rewrite in C++23, published w
 | Reading `settings.ini` and `controls.ini` | **C++** | `src/hle` |
 | **The GPU layer**: device, queues, resources, descriptors, pipelines, presentation, DLSS/FSR, the F9 panel | **Rust** (the released LarpCity code) | `third_party/larp`, crate `larp-gpu` |
 | **The shader translator** and the shader and pipeline caches | **Rust** (the released LarpCity code) | `third_party/larp`, crates `larp-shader`, `larp-pipeline` |
-| Opus audio decoding | **Rust** (`opus-pure`) | through `ffi/larp-gpu-ffi` |
+| Opus audio decoding | **C++** (`libopus`, `third_party/opus`) | `src/formats/opus.cpp` |
 | C++ ports of the GPU layer and the shader translator | C++, built and unit-tested, **not used when the title runs** yet | `src/gpu`, `src/shader` |
 
 The Rust code is the source of the regular LarpCity at commit [`06c7b857`](https://github.com/larpcity/larp/commit/06c7b8573e2062678a3f8ee3e463ee9abffc2d48) (the commit `v1.2.6-rc.2` is built from). It is a git submodule of this repository (`third_party/larp`), compiled to a static library through the small bridge crate `ffi/larp-gpu-ffi` and linked into `larp.exe`. Parts move from Rust to C++ one at a time; `design/HYBRID.md` describes the bridge and how a part moves.

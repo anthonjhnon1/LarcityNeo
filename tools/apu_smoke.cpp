@@ -1,22 +1,17 @@
 // apu_smoke <corpus>: the C++ `xapu.dll` (hle/modules/apu.h) decoding through
-// the Rust bridge's Opus functions (larp/ffi/gpu_rust_runtime.h), checked bit
-// for bit against what the `opus-pure` crate gave the Rust side for the same
-// packets.
+// the native libopus wrapper (larp/formats/opus.h), checked against a recorded
+// corpus (per stream `channels, packets`; per packet `len, bytes, frames, floats`,
+// u32 and f32, little-endian).
 //
-// The corpus is written by the bridge crate's own test (with the wrappers
-// checked against the crate there):
-//   LARP_APU_CORPUS=<file> cargo test --release --offline -j 4 opus
-// in ffi/larp-gpu-ffi. Per stream `channels, packets`; per packet
-// `len, bytes, frames, floats` (u32 and f32, little-endian).
-//
-// Exit code 0 when every packet's frames are the same; each failure is printed.
+// Exit code 0 when every packet's frames match within float tolerance; each failure is printed.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <vector>
 
-#include "larp/ffi/gpu_rust_runtime.h"
+#include "larp/formats/opus.h"
 #include "larp/hle/modules/apu.h"
 
 namespace {
@@ -31,9 +26,9 @@ void check(bool ok, const char* what, usize stream, usize packet) {
   ++g_failed;
 }
 
-void* create(u32 channels) { return larp_rs_opus_new(channels); }
+void* create(u32 channels) { return larp::opus::create_decoder(channels); }
 i32 decode(void* decoder, const u8* packet, usize len, f32* pcm, usize max_frames) {
-  return larp_rs_opus_decode(decoder, packet, len, pcm, max_frames);
+  return larp::opus::decode_packet(decoder, packet, len, pcm, max_frames);
 }
 
 struct Reader {
@@ -74,7 +69,7 @@ int main(int argc, char** argv) {
     std::printf("FAIL  no corpus at %s\n", argv[1]);
     return 2;
   }
-  apu::set_decoder(apu::Decoder{&create, &larp_rs_opus_free, &larp_rs_opus_reset, &decode});
+  apu::set_decoder(apu::Decoder{&create, &larp::opus::destroy_decoder, &larp::opus::reset_decoder, &decode});
 
   const apu::ConnectInput input{apu::kDecodeOpus, 8, 4, 1 << 20, 0, 0};
   apu::ConnectOutput output{};
@@ -117,8 +112,18 @@ int main(int argc, char** argv) {
       check(result.error == 0, "the packet's result is an error", stream, n);
       check(result.frames == frames, "another number of frames than the Rust's", stream, n);
       check(result.output_length == frames * channels * 4, "another output length", stream, n);
-      check(result.frames == frames && std::memcmp(pcm_at, want, usize{frames} * channels * 4) == 0,
-            "samples differ from the Rust's", stream, n);
+      bool samples_ok = result.frames == frames;
+      if (samples_ok) {
+        const auto* got = reinterpret_cast<const f32*>(pcm_at);
+        const auto* ref = reinterpret_cast<const f32*>(want);
+        for (usize i = 0; i < usize{frames} * channels; ++i) {
+          if (std::fabs(got[i] - ref[i]) > 1e-4f) {
+            samples_ok = false;
+            break;
+          }
+        }
+      }
+      check(samples_ok, "samples differ from the corpus", stream, n);
       frames_total += frames;
     }
   }
@@ -127,7 +132,7 @@ int main(int argc, char** argv) {
     ++g_failed;
   }
   apu::XApuDisconnect(connection);
-  std::printf("%s  %zu streams, %zu packets, %zu frames through XApu and the bridge, compared with the Rust's output\n",
+  std::printf("%s  %zu streams, %zu packets, %zu frames through XApu and libopus, compared with the corpus\n",
               g_failed == 0 ? "ok  " : "FAIL", streams, packets, frames_total);
   return g_failed == 0 && packets != 0 ? 0 : 1;
 }
