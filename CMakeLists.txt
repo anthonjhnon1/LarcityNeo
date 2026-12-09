@@ -64,6 +64,7 @@ larp_library(larp_core
   src/core/log.cpp
   src/core/perf_log.cpp
   src/core/config.cpp
+  src/core/i18n.cpp
   $<IF:$<PLATFORM_ID:Windows>,src/core/platform_win.cpp,src/core/platform_posix.cpp>)
 
 # The BCPack table file becomes a C array (larp_bcpack_tables).
@@ -411,6 +412,7 @@ if(LARP_TESTS)
     tests/unit/core/platform_test.cpp
     tests/unit/core/log_test.cpp
     tests/unit/core/config_test.cpp
+    tests/unit/core/i18n_test.cpp
     tests/unit/core/flat_map_test.cpp
     tests/unit/core/hier_bitset_test.cpp
     tests/unit/core/interval_map_test.cpp
