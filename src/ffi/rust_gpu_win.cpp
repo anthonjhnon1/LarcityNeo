@@ -15,6 +15,7 @@
 #include "larp/core/log.h"
 #include "larp/ffi/gpu_rust.h"
 #include "larp/gpu/console.h"
+#include "larp/gpu/wcdemand.h"
 #include "larp/hle/gpu_hooks.h"
 #include "larp/hle/modules/d3d12x.h"
 #include "larp/hle/modules/xmem.h"
@@ -134,8 +135,16 @@ hle::GpuHooks hooks() {
   h.on_frame_thread = &larp_rs_on_frame_thread;
   h.on_report = &larp_rs_on_report;
   h.regions_reserved = &larp_rs_regions_reserved;
-  h.wcdemand_on_demand = &larp_rs_wcdemand_on_demand;
-  h.wcdemand_reserved = &larp_rs_wcdemand_reserved;
+  // The write-combined heap: the C++ port unless LARP_WCDEMAND=rust (gpu/wcdemand.h).
+  if (gpu::wcdemand::in_use()) {
+    h.wcdemand_on_demand = [](u32 kind, u64 flags, u32 protect) {
+      return gpu::wcdemand::on_demand(kind, flags, protect);
+    };
+    h.wcdemand_reserved = [](uptr base, usize len, u32 protect) { gpu::wcdemand::reserved(base, len, protect); };
+  } else {
+    h.wcdemand_on_demand = &larp_rs_wcdemand_on_demand;
+    h.wcdemand_reserved = &larp_rs_wcdemand_reserved;
+  }
   h.title_memory_remapping = &larp_rs_title_memory_remapping;
   h.title_memory_remapping_done = &title_memory_remapping_done;
   h.title_memory_remapped = &larp_rs_title_memory_remapped;
@@ -168,6 +177,7 @@ bool window_input(void* hwnd, uint32_t message, uintptr_t wparam, intptr_t lpara
 }
 void every_report() {
   perf::report();
+  gpu::wcdemand::report();
   if (auto f = hle::registered_every_report()) f();
 }
 void present() {
