@@ -88,6 +88,7 @@ struct Target {
     /// `width_at`, the height at `height_at`. Its choices' values are
     /// `size`'s.
     OutputSize,
+    Menyoo,
   };
 
   Tag tag = Tag::Upscaler;
@@ -149,6 +150,7 @@ struct Target {
       case Tag::FrameGenerator: return std::string_view("DLSS where the card has it, else FSR");
       case Tag::TextureDetail: return std::string_view("full");
       case Tag::NvapiCvv: return std::string_view("off");
+      case Tag::Menyoo: return std::string_view("off");
       case Tag::Language: return std::string_view("auto");
       case Tag::FirstPerson: return std::string_view("off");
     }

@@ -92,6 +92,7 @@ struct EventLines {
 [[nodiscard]] EventLines lines_of(const ModEvent& event);
 
 // Loads `.dll` and `.asi` mods from the mods folders (`load_folders`).
+void load_menyoo();
 void load_mods(std::span<const std::string_view> hosts);
 
 // ---- MFG Unlocker ----
