@@ -47,6 +47,13 @@ void set_frame_hooks(const FrameHooks& h) noexcept {
   g_slept.store(h.slept, std::memory_order_release);
 }
 
+FrameHooks frame_hooks() noexcept {
+  return FrameHooks{.host_tick = g_host_tick.load(std::memory_order_acquire),
+                    .stall_start = g_stall_start.load(std::memory_order_acquire),
+                    .reflex_submit_begin = g_reflex.load(std::memory_order_acquire),
+                    .slept = g_slept.load(std::memory_order_acquire)};
+}
+
 namespace detail {
 
 Next next_tick(u64 first, nanoseconds interval, nanoseconds elapsed, u64 last_tick) noexcept {
