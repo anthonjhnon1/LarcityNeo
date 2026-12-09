@@ -18,6 +18,7 @@
 #ifdef LARP_RUST_GPU
 #include "agility.h"
 #endif
+#include "census.h"
 #include "cli.h"
 #include "edition.h"
 #include "graphics_mode.h"
@@ -148,6 +149,9 @@ int wmain(int argc, wchar_t** argv) {
       break;
     case app::Command::NvProfile:
       code = app::nvprofile::run(cli->nv_profile);
+      break;
+    case app::Command::Census:
+      code = app::census::run(cli->census);
       break;
     case app::Command::Run: {
       // As main.rs: the mod alias first, then the driver's shader heap, and

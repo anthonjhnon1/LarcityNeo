@@ -43,9 +43,21 @@ enum class Command : u8 {
   Config,
   ZipLogs,
   NvProfile,
+  Census,
   Help,       // `--help`, `-h`, `help`
   Version,    // `--version`, `-V`
   NotPorted,  // a command of the Rust the C++ build does not have yet
+};
+
+// `larp census [--strict] [--missing] [PATHS]...`
+struct CensusArgs {
+  std::vector<std::string> paths;
+  // Do not count host pass-through as covered.
+  bool strict = false;
+  // List every missing `dll!function`, most used first.
+  bool missing = false;
+
+  friend bool operator==(const CensusArgs&, const CensusArgs&) = default;
 };
 
 // `larp nv-profile`: without an option, the shader heap's size as the driver
@@ -75,6 +87,7 @@ struct Cli {
   std::optional<std::string> lang;
   RunArgs run;
   NvProfileArgs nv_profile;
+  CensusArgs census;
   // For NotPorted: the command as written.
   std::string name;
 };
