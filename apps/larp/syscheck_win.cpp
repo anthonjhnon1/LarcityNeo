@@ -18,6 +18,7 @@
 #include "larp/hle/settings.h"
 #include "start.h"
 #include "syscheck.h"
+#include "nvprofile.h"
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -232,6 +233,12 @@ Profile probe(const Path& game_dir) {
   pc.game_on_hdd = drive_seeks(game_dir);
   probe_display(pc);
   probe_windows(pc);
+  if (pc.vendor == Vendor::Nvidia) {
+    if (const std::expected<nvprofile::Api, std::string> api = nvprofile::load_driver()) {
+      const nvprofile::HeapRead heap = nvprofile::query_heap_mb(*api, nvprofile::own_name());
+      if (heap) pc.shader_heap_mb = *heap ? **heap : 512u;
+    }
+  }
   return pc;
 }
 

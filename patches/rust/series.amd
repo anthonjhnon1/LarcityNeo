@@ -10,6 +10,9 @@ common/0004-no-build-folder.patch
 
 # Merged upstream after the pin; Cache: FULL (every shader is translated once more).
 upstream/0101-ssr-reciprocal-3251.patch
+# Upstream GPU stability fixes already present in 06c7b857 (release), ported to v1.2.4-amd:
+upstream/0110-normalize-barrier-scopes-2389.patch
+upstream/0111-sparse-unmaps-after-copies-2378.patch
 
 # Neo own (Test 3.1): the blob writer and the warm manifest.
 common/0005-blob-writer-keeps-up.patch

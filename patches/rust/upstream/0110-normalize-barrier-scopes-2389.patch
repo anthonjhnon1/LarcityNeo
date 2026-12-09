@@ -1,0 +1,87 @@
+Upstream larp fix: normalize invalid enhanced barrier scopes (#2389)
+
+Purpose: Enhanced barrier validation requires SYNC_NONE to pair only with ACCESS_NO_ACCESS and SYNC_ALL to stand alone. Conservatively widens malformed title scopes to SYNC_ALL.
+Roadmap: Goal #2 (GPU/driver stability)
+Switch: none
+Quality: none (fixes D3D12 Debug Layer / driver barrier validation errors)
+Cache: none
+Measured: Upstream larp #2389; already present in release pin 06c7b857 and C++ layouts.h; needed on v1.2.4-amd.
+Upstream: larpcity/larp@365b248 (#2389)
+Applies-to: amd 15c6efcd
+
+diff --git a/crates/larp-gpu/src/barriers.rs b/crates/larp-gpu/src/barriers.rs
+index 06e5ee5..6023185 100644
+--- a/crates/larp-gpu/src/barriers.rs
++++ b/crates/larp-gpu/src/barriers.rs
+@@ -225,7 +225,7 @@ fn side(layout: u32, access: u32, sync: u32, depth_unordered: bool) -> (u32, u32
+     // (ALL names every stage: no other bit goes with it. NONE goes with no
+     // access.)
+     let with_copy = |sync: u32| if sync & SYNC_ALL != 0 || sync == SYNC_NONE { sync } else { sync | SYNC_COPY };
+-    match layout {
++    let (layout, access, sync) = match layout {
+         LAYOUT_DISPLAYED => (LAYOUT_COMMON, ACCESS_COMMON, SYNC_ALL),
+         LAYOUT_UNORDERED_ACCESS if depth_unordered => {
+             if access == ACCESS_NO_ACCESS {
+@@ -243,7 +243,17 @@ fn side(layout: u32, access: u32, sync: u32, depth_unordered: bool) -> (u32, u32
+             }
+         }
+         _ => (layout, access, sync),
+-    }
++    };
++    // The enhanced-barrier spec requires NONE to pair with NO_ACCESS and
++    // ALL to stand alone. Widen malformed title scopes conservatively.
++    let sync = if sync & SYNC_ALL != 0 {
++        SYNC_ALL
++    } else if sync == SYNC_NONE && access != ACCESS_NO_ACCESS {
++        SYNC_ALL
++    } else {
++        sync
++    };
++    (layout, access, sync)
+ }
+ 
+ /// The layout a title texture's host texture is made in for the layout the
+@@ -1609,3 +1619,43 @@ pub(crate) mod stats {
+         );
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn sync_none_is_kept_only_with_no_access() {
++        let cases = [
++            (LAYOUT_SHADER_RESOURCE, ACCESS_SHADER_RESOURCE, false),
++            (LAYOUT_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS, true),
++            (LAYOUT_COPY_DEST, ACCESS_COPY_DEST, false),
++            (LAYOUT_RENDER_TARGET, ACCESS_COMMON, false),
++        ];
++        for (layout, access, depth_unordered) in cases {
++            let (_, actual_access, sync) = side(layout, access, SYNC_NONE, depth_unordered);
++            assert_ne!(actual_access, ACCESS_NO_ACCESS);
++            assert_eq!(sync, SYNC_ALL);
++        }
++
++        assert_eq!(
++            side(LAYOUT_SHADER_RESOURCE, ACCESS_NO_ACCESS, SYNC_NONE, false),
++            (LAYOUT_GENERIC_READ, ACCESS_NO_ACCESS, SYNC_NONE),
++        );
++        assert_eq!(
++            side(LAYOUT_UNDEFINED, ACCESS_NO_ACCESS, SYNC_NONE, false),
++            (LAYOUT_UNDEFINED, ACCESS_NO_ACCESS, SYNC_NONE),
++        );
++    }
++
++    #[test]
++    fn sync_all_is_never_combined_with_other_scopes() {
++        let (_, _, sync) = side(
++            LAYOUT_SHADER_RESOURCE,
++            ACCESS_SHADER_RESOURCE,
++            SYNC_ALL | SYNC_COPY,
++            false,
++        );
++        assert_eq!(sync, SYNC_ALL);
++    }
++}
