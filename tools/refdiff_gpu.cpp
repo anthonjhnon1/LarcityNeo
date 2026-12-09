@@ -28,6 +28,7 @@
 #include "larp/gpu/output_mode.h"
 #include "larp/gpu/mips.h"
 #include "larp/gpu/shadow.h"
+#include "larp/gpu/titleviews.h"
 #include "larp/gpu/shadow_table.h"
 #include "larp/gpu/ownedslab.h"
 #include "larp/gpu/regions.h"
@@ -1575,6 +1576,84 @@ int gpu_shadow_table_cases(u64 n) {
   return 0;
 }
 
+// `refdiff gpu-titleviews <n>`: titleviews.rs's views of physical pages:
+// views mapped and gone, what is shown, the aliases of blocks and ranges.
+int gpu_titleviews_cases(u64 n) {
+  namespace tv = gpu::titleviews;
+  Mix m{2791};
+  const auto pick = [&m](u64 below) { return m.next() % below; };
+  constexpr usize b = tv::kAliasBlock;
+  const usize base = 0x7400'0000'0000;
+  const auto at = [&] {
+    const usize block = static_cast<usize>(pick(48));
+    const usize a = base + block * b;
+    if (pick(8) == 0) return a + (static_cast<usize>(pick(16)) << 12);
+    return a;
+  };
+  const auto len = [&]() -> usize {
+    if (pick(6) == 0) return (1 + static_cast<usize>(pick(40))) << 12;
+    return (1 + static_cast<usize>(pick(6))) * b;
+  };
+  for (u64 c = 0; c < n; ++c) {
+    std::printf("%llu", ull(c));
+    tv::views_gone(0, ~usize{0});
+    for (int step = 0; step < 80; ++step) {
+      switch (pick(6)) {
+        case 0:
+        case 1: {
+          const usize a = at();
+          const usize l = len();
+          const usize section = 1 + static_cast<usize>(pick(3));
+          u64 offset = 0;
+          if (pick(8) == 0) {
+            offset = pick(16) << 12;
+          } else {
+            offset = pick(12) * b;
+          }
+          tv::title_memory_view(a, l, section, offset);
+          std::printf(" m");
+          break;
+        }
+        case 2: {
+          const usize a = at();
+          const usize l = len();
+          tv::views_gone(a, l);
+          std::printf(" g");
+          break;
+        }
+        case 3: {
+          const usize a = at();
+          const usize l = pick(4) == 0 ? 0 : len();
+          std::printf(" s%d", tv::shown(a, l) ? 1 : 0);
+          break;
+        }
+        case 4: {
+          const usize a = base + static_cast<usize>(pick(48)) * b;
+          const auto v = tv::aliases_of_block(a);
+          usize x = 0;
+          for (const usize y : v) x = std::rotl(x, 7) ^ (y - base);
+          std::printf(" b%llu:%llx", ull(v.size()), ull(x));
+          break;
+        }
+        default: {
+          const usize a = at();
+          const usize l = len() * 2;
+          const usize under = 1 + static_cast<usize>(pick(5));
+          usize x = 0, k = 0;
+          tv::aliases_of_range(a, l, under, [&](usize y) {
+            x = std::rotl(x, 7) ^ (y - base);
+            ++k;
+          });
+          std::printf(" r%llu:%llx", ull(k), ull(x));
+          break;
+        }
+      }
+    }
+    std::printf("\n");
+  }
+  return 0;
+}
+
 }  // namespace
 
 // The modes of this file; -1 where `argv[1]` is none of them.
@@ -1595,5 +1674,6 @@ int gpu_run(int argc, char** argv) {
   if (argc >= 3 && std::strcmp(argv[1], "gpu-shadow-table") == 0)
     return gpu_shadow_table_cases(std::strtoull(argv[2], nullptr, 10));
   if (argc >= 3 && std::strcmp(argv[1], "gpu-regions") == 0) return gpu_regions_cases(std::strtoull(argv[2], nullptr, 10));
+  if (argc >= 3 && std::strcmp(argv[1], "gpu-titleviews") == 0) return gpu_titleviews_cases(std::strtoull(argv[2], nullptr, 10));
   return -1;
 }
