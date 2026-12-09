@@ -1,0 +1,102 @@
+Purpose: Allow a compact F9 performance panel with FPS and resource statistics.
+Roadmap: F9 overlay configuration.
+Switch: LARP_PERF_LOWS=0 hides the frame interval, graph and low-frame rows. Default on.
+Quality: Display only.
+Cache: none.
+Measured: Patch application checked against both pinned Rust sources.
+Applies-to: release 06c7b857 and amd 15c6efcd.
+Moves-to-C++: with the switch to the C++ performance overlay.
+
+diff --git a/crates/larp-gpu/src/overlay/perf.rs b/crates/larp-gpu/src/overlay/perf.rs
+index fbecd2c..531a7bf 100644
+--- a/crates/larp-gpu/src/overlay/perf.rs
++++ b/crates/larp-gpu/src/overlay/perf.rs
+@@ -465,7 +465,10 @@ mod sampler {
+                     _ => None,
+                 }
+             };
+-            let longest = self.times.iter().copied().fold(0.0f32, f32::max);
++            static SHOW_FRAME_TIMES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++            let show_frame_times = *SHOW_FRAME_TIMES.get_or_init(|| {
++                std::env::var("LARP_PERF_LOWS").as_deref() != Ok("0")
++            });
+             let mut head = Vec::new();
+             if n > 0 {
+                 let rate = format!("{:.0}", n as f32 * 1000.0 / sum);
+@@ -478,41 +481,46 @@ mod sampler {
+                     after += width + 1;
+                 }
+                 head.push(span(after, "fps", Tone::Dim));
+-                head.push(right(format!("{:.1} ms", sum / n as f32), Tone::Value));
++                if show_frame_times {
++                    head.push(right(format!("{:.1} ms", sum / n as f32), Tone::Value));
++                }
+             } else {
+                 head.push(span(0, "-", Tone::Dim));
+                 head.push(span(3, "fps", Tone::Dim));
+             }
+             let mut rows = vec![Row { band: Band::Head, spans: head }];
+-            // The frames' times, a bar each, the top of the graph the
+-            // longest (at least 33.3 ms, a frame at 30 fps); one more than
+-            // half again as long as the median is a hitch.
+-            let mut sorted: Vec<f32> = self.times.iter().copied().collect();
+-            sorted.sort_by(f32::total_cmp);
+-            let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
+-            let top = longest.max(1000.0 / 30.0);
+-            let bars = self
+-                .times
+-                .iter()
+-                .map(|&ms| {
+-                    let tone = if ms > 1.5 * median { Tone::Fixed } else { Tone::Value };
+-                    ((ms / top * 255.0).clamp(0.0, 255.0) as u8, tone)
+-                })
+-                .collect();
+-            rows.push(Row {
+-                band: Band::Bars(bars),
+-                spans: Vec::new(),
+-            });
+-            // The last minute's frames: the slowest hundredth and the
+-            // slowest thousandth of them, each as the mean of those
+-            // frames' times (at least one frame), and the longest.
+-            if let Some([one, tenth, longest]) = super::frame_lows(self.minute.iter().copied()) {
+-                rows.push(line(larp_core::i18n::text("perf.1pct_low"), rate_and_time(one), Tone::Value));
+-                rows.push(line(larp_core::i18n::text("perf.01pct_low"), rate_and_time(tenth), Tone::Value));
+-                rows.push(line(larp_core::i18n::text("perf.longest"), rate_and_time(longest), Tone::Dim));
+-            } else {
+-                for key in ["perf.1pct_low", "perf.01pct_low", "perf.longest"] {
+-                    rows.push(line(larp_core::i18n::text(key), "-", Tone::Dim));
++            if show_frame_times {
++                let longest = self.times.iter().copied().fold(0.0f32, f32::max);
++                // The frames' times, a bar each, the top of the graph the
++                // longest (at least 33.3 ms, a frame at 30 fps); one more than
++                // half again as long as the median is a hitch.
++                let mut sorted: Vec<f32> = self.times.iter().copied().collect();
++                sorted.sort_by(f32::total_cmp);
++                let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
++                let top = longest.max(1000.0 / 30.0);
++                let bars = self
++                    .times
++                    .iter()
++                    .map(|&ms| {
++                        let tone = if ms > 1.5 * median { Tone::Fixed } else { Tone::Value };
++                        ((ms / top * 255.0).clamp(0.0, 255.0) as u8, tone)
++                    })
++                    .collect();
++                rows.push(Row {
++                    band: Band::Bars(bars),
++                    spans: Vec::new(),
++                });
++                // The last minute's frames: the slowest hundredth and the
++                // slowest thousandth of them, each as the mean of those
++                // frames' times (at least one frame), and the longest.
++                if let Some([one, tenth, longest]) = super::frame_lows(self.minute.iter().copied()) {
++                    rows.push(line(larp_core::i18n::text("perf.1pct_low"), rate_and_time(one), Tone::Value));
++                    rows.push(line(larp_core::i18n::text("perf.01pct_low"), rate_and_time(tenth), Tone::Value));
++                    rows.push(line(larp_core::i18n::text("perf.longest"), rate_and_time(longest), Tone::Dim));
++                } else {
++                    for key in ["perf.1pct_low", "perf.01pct_low", "perf.longest"] {
++                        rows.push(line(larp_core::i18n::text(key), "-", Tone::Dim));
++                    }
+                 }
+             }
+             // The card's last second, from the frame line.

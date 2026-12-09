@@ -110,3 +110,7 @@ Say that it is LarpCity Neo and which build (the first line of `LarpNeo\logs\pla
 LarpCity Neo is licensed under **GPL-3.0-or-later** ([LICENSE](LICENSE)), as LarpCity is. Notices for the third-party code in this tree are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Neo is a port of LarpCity and owes everything to it and to its foundations: CNF's original `larp`, [VIctory](https://github.com/Marvisak/VIctory) by Marvisak and contributors, [Darner](https://github.com/tyr0nsur/Darner) and contributors, and every contributor listed in the [LarpCity credits](https://github.com/larpcity/larp#credits-contributors--license).
+
+Set `LARP_PERF_LOWS=0` before starting Neo to hide the F9 frame interval in
+milliseconds, its frame-time graph, and the 1% low, 0.1% low and longest-frame
+rows. FPS and resource statistics stay visible. Restart Neo after changing it.

@@ -14,3 +14,4 @@ upstream/0101-ssr-reciprocal-3251.patch
 # Neo own (Test 3.1): the blob writer and the warm manifest.
 common/0005-blob-writer-keeps-up.patch
 common/0006-manifest-runtime-vars.patch
+common/0007-perf-lows.patch
