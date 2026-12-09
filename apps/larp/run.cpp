@@ -61,6 +61,7 @@
 #include "larp/hle/resolver.h"
 #include "larp/hle/runtime.h"
 #include "larp/hle/settings.h"
+#include "larp/hle/vehicle.h"
 #include "larp/loader/crash.h"
 #include "larp/loader/hooks.h"
 #include "larp/loader/image.h"
@@ -513,10 +514,10 @@ int run(const RunArgs& args) {
     // After the stream pager (mips.h).
     if (const auto e = mips::install(hash, base, mips::rust_layer()); !e) return failed(e.error());
     title_hooks::streamed_final(hash, base);
-    // The world map's mouse and the direct camera (the release also places
-    // larp-hle vehicle.rs's seat and weapon reads here: not ported).
+    // The world map's mouse, the direct camera, and the vehicle/weapon reads.
     hle::mapmouse::install(base);
     hle::mousehook::install(base);
+    hle::vehicle::install(hash, base);
     title_hooks::render_phases(hash, base);
     title_hooks::render_phases_create(hash, base);
     title_hooks::reflex(hash, base);
