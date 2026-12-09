@@ -334,7 +334,7 @@ target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game la
 # one place the GPU layer behind the runtime is chosen.
 if(WIN32)
   add_executable(larp apps/larp/main.cpp apps/larp/cli.cpp apps/larp/run.cpp apps/larp/gpu.cpp)
-  target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_loader larp_game larp_core)
+  target_link_libraries(larp PRIVATE larp_hle larp_gpu larp_shader larp_loader larp_game larp_core)
   # The title hooks of hooks.rs, pieces.rs and copyback.rs (apps/larp/hooks.h).
   target_sources(larp PRIVATE apps/larp/hooks.cpp apps/larp/pieces.cpp apps/larp/copyback.cpp)
   # The Opus decoder, the layer's options, the upscaler's and the ray-tracing builder's import hooks.
@@ -350,6 +350,8 @@ if(WIN32)
   target_sources(larp PRIVATE apps/larp/start.cpp)
   # `larp nv-profile` (nvprofile.rs).
   target_sources(larp PRIVATE apps/larp/nvprofile.cpp)
+  # `larp shader-info` (shader.rs).
+  target_sources(larp PRIVATE apps/larp/shader_info.cpp)
   # `larp zip-logs` (ziplogs.rs).
   target_sources(larp PRIVATE apps/larp/ziplogs.cpp)
   target_link_libraries(larp PRIVATE setupapi)
@@ -518,6 +520,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/ziplogs_test.cpp apps/larp/ziplogs.cpp)
   # `larp nv-profile` on a driver of the test's own: none reaches nvapi64.dll.
   target_sources(larp_unit PRIVATE tests/unit/apps/nvprofile_test.cpp apps/larp/nvprofile.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/apps/shader_info_test.cpp apps/larp/shader_info.cpp)
   add_test(NAME larp_unit COMMAND larp_unit)
 
   add_executable(pe_inspect tools/pe_inspect.cpp)
