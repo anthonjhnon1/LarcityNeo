@@ -11,10 +11,10 @@
 // 10 s on a 6-core PC. The class schedules its threads ahead of ordinary
 // ones for the short runs a mixer makes.
 //
-// Not ported from #2022: its pacing-thread detection (a title thread that
-// sleeps 2 ms or less 600 times while under 30% busy). And the caveat its
-// review found stays true here: a thread whose priority the title sets
-// after it joined keeps the class but takes that priority.
+// Pacing-thread detection from #2022: a title thread that sleeps 1-2 ms
+// 600 consecutive times while under 30% busy joins the Pro Audio class
+// automatically when LARP_SOUND_THREADS is on. Note that a thread whose
+// priority the title sets after joining keeps the class but takes that priority.
 #pragma once
 
 #include <windows.h>
@@ -53,6 +53,62 @@ inline bool join(const char* who) noexcept {
                              "as before",
                              who, ::GetCurrentThreadId(), ::GetLastError()));
   return joined != nullptr;
+}
+
+inline constexpr u32 kPacingMaxSleepMs = 2;
+inline constexpr u32 kPacingThreshold = 600;
+inline constexpr u64 kPacingMaxBusyPermille = 300;  // < 30% CPU busy
+
+/// Per-thread state machine detecting a short-sleep audio/pacing loop
+/// (600 consecutive 1-2 ms sleeps while spending < 30% of wall time running).
+struct PacingDetector {
+  u32 short_sleeps = 0;
+  u64 total_sleep_ns = 0;
+  u64 total_work_ns = 0;
+  u64 last_wake_ns = 0;
+  bool decided = false;
+
+  [[nodiscard]] bool observe(u32 requested_ms, u64 before_sleep_ns, u64 after_sleep_ns) noexcept {
+    if (decided) return false;
+    if (requested_ms == 0 || requested_ms > kPacingMaxSleepMs) {
+      short_sleeps = 0;
+      total_sleep_ns = 0;
+      total_work_ns = 0;
+      last_wake_ns = after_sleep_ns;
+      return false;
+    }
+    if (last_wake_ns != 0 && before_sleep_ns >= last_wake_ns) {
+      total_work_ns += (before_sleep_ns - last_wake_ns);
+    }
+    if (after_sleep_ns >= before_sleep_ns) {
+      total_sleep_ns += (after_sleep_ns - before_sleep_ns);
+    }
+    last_wake_ns = after_sleep_ns;
+    ++short_sleeps;
+    if (short_sleeps < kPacingThreshold) return false;
+
+    const u64 total_ns = total_work_ns + total_sleep_ns;
+    if (total_ns > 0 && total_work_ns * 1000ULL < total_ns * kPacingMaxBusyPermille) {
+      decided = true;
+      return true;
+    }
+    short_sleeps = 0;
+    total_sleep_ns = 0;
+    total_work_ns = 0;
+    return false;
+  }
+};
+
+/// Records a title `Sleep(ms)` on the calling thread; joins the Pro Audio class
+/// once the thread matches the pacing-thread heuristic (no-op when
+/// `LARP_SOUND_THREADS` is off).
+inline bool observe_sleep(u32 ms, u64 before_sleep_ns, u64 after_sleep_ns) noexcept {
+  if (!perfsw::sound_threads.on()) return false;
+  thread_local PacingDetector detector;
+  if (detector.observe(ms, before_sleep_ns, after_sleep_ns)) {
+    return join("pacing thread");
+  }
+  return false;
 }
 
 }  // namespace larp::hle::sound_class
