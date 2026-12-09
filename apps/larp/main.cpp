@@ -19,6 +19,7 @@
 #include "agility.h"
 #endif
 #include "cli.h"
+#include "translate.h"
 #include "edition.h"
 #include "graphics_mode.h"
 #include "host_name.h"
@@ -148,6 +149,9 @@ int wmain(int argc, wchar_t** argv) {
       break;
     case app::Command::NvProfile:
       code = app::nvprofile::run(cli->nv_profile);
+      break;
+    case app::Command::Translate:
+      code = app::translate::run(cli->translate);
       break;
     case app::Command::Run: {
       // As main.rs: the mod alias first, then the driver's shader heap, and
