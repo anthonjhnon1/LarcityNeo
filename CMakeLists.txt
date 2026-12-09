@@ -294,6 +294,7 @@ larp_library(larp_hle
   src/hle/modules/gameinput/script.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/modules/dstorage_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/modules/dstorage/store_win.cpp>
+  src/hle/modules/dstorage/stats.cpp
   src/hle/modules/gameinput/stats.cpp
   $<$<PLATFORM_ID:Windows>:src/hle/modules/gameinput/mouse_win.cpp>
   src/hle/modules/gameinput/controls.cpp
@@ -438,6 +439,7 @@ if(LARP_TESTS)
     tests/unit/hle/hle8_test.cpp
     tests/unit/hle/xmem_release_test.cpp
     tests/unit/hle/dstorage_release_test.cpp
+    tests/unit/hle/dstorage_stats_test.cpp
     tests/unit/hle/hle9_test.cpp
     tests/unit/hle/release_config_test.cpp
     tests/unit/hle/settings_menu_test.cpp
