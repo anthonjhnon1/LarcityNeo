@@ -18,6 +18,7 @@
 #ifdef LARP_RUST_GPU
 #include "agility.h"
 #endif
+#include "advisor.h"
 #include "cli.h"
 #include "edition.h"
 #include "graphics_mode.h"
@@ -172,8 +173,11 @@ int wmain(int argc, wchar_t** argv) {
           Path(std::u8string(run.exe.begin(), run.exe.end())), run.stream_budget, run.card_budget);
       run.stream_budget = stream;
       run.card_budget = card;
-      // advisor.rs, its first check (`LARP_NO_ADVISOR=1` silences it).
-      if (run.execute) app::nvprofile::advise_at_start(heap);
+      // advisor.rs: NVIDIA shader heap check + SMBIOS RAM speed check (`LARP_NO_ADVISOR=1` silences both).
+      if (run.execute) {
+        app::nvprofile::advise_at_start(heap);
+        app::advisor::check_ram_at_start();
+      }
       // A measurement leg's card budget (neo_switches.h), when nothing above names one.
       if (!run.card_budget) run.card_budget = app::neo::card_budget_switch(app::kMaxBudgetMb);
       // MFG Unlocker, a `winmm.dll` proxy and the mods folders (mods.h), with the start options the menu
