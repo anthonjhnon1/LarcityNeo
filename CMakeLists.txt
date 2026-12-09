@@ -138,7 +138,8 @@ larp_library(larp_loader
   $<$<PLATFORM_ID:Windows>:src/loader/replay_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/loader/replay_thunk.asm>
   $<$<PLATFORM_ID:Windows>:src/loader/tls_watch_win.cpp>
-  $<$<PLATFORM_ID:Windows>:src/loader/console_insn_win.cpp>)
+  $<$<PLATFORM_ID:Windows>:src/loader/console_insn_win.cpp>
+  src/loader/ps5_rumble.cpp)
 target_link_libraries(larp_loader PUBLIC larp_pe PRIVATE Zydis $<$<PLATFORM_ID:Windows>:ntdll>)
 
 # larp-gpu: the graphics layer (pure parts so far).
@@ -557,6 +558,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/ziplogs_test.cpp apps/larp/ziplogs.cpp)
   # `larp nv-profile` on a driver of the test's own: none reaches nvapi64.dll.
   target_sources(larp_unit PRIVATE tests/unit/apps/nvprofile_test.cpp apps/larp/nvprofile.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/loader/ps5_rumble_test.cpp)
   add_test(NAME larp_unit COMMAND larp_unit)
 
   add_executable(pe_inspect tools/pe_inspect.cpp)
