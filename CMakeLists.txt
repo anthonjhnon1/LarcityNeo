@@ -326,6 +326,7 @@ larp_library(larp_hle
   $<$<PLATFORM_ID:Windows>:src/hle/modules/d3d12x_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/modules/xg_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/modules/apu_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/hle/spatial_fallback_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/hle/settings_win.cpp>
 )
 target_link_libraries(larp_hle PUBLIC larp_loader larp_pe larp_core larp_game larp_formats)
@@ -439,6 +440,7 @@ if(LARP_TESTS)
     tests/unit/hle/xmem_release_test.cpp
     tests/unit/hle/dstorage_release_test.cpp
     tests/unit/hle/hle9_test.cpp
+    $<$<PLATFORM_ID:Windows>:tests/unit/hle/spatial_fallback_test.cpp>
     tests/unit/hle/release_config_test.cpp
     tests/unit/hle/settings_menu_test.cpp
     apps/larp/cli.cpp
