@@ -206,6 +206,7 @@ target_sources(larp_gpu PRIVATE src/gpu/mfg.cpp
   $<$<PLATFORM_ID:Windows>:src/gpu/overlay_perf_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/reflex_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/ffx_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/gpu/fsrfg_win.cpp>
   )  # larp_gpu: presentation
 # The overlay's text beyond its own font and the small performance panel are drawn with GDI; F9 is polled.
 target_link_libraries(larp_gpu PUBLIC $<$<PLATFORM_ID:Windows>:gdi32> $<$<PLATFORM_ID:Windows>:user32>)
@@ -487,6 +488,8 @@ if(LARP_TESTS)
     tests/unit/gpu/bufobj_test.cpp tests/unit/gpu/shadow_table_test.cpp)
   # larp-gpu's memory-management cluster.
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardmem_test.cpp)
+  # fsrfg.rs: FSR frame generation's three calls through the runtime.
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/gpu/fsrfg_test.cpp>)
   # larp-gpu: the frame-presentation modules.
   target_sources(larp_unit PRIVATE tests/unit/gpu/mfg_test.cpp
     tests/unit/gpu/framewaits_test.cpp tests/unit/gpu/planes_test.cpp
