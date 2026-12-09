@@ -13,6 +13,15 @@ x86/x86-64 disassembler, vendored unchanged. MIT. Full texts: `third_party/zydis
     Copyright (c) 2018-2024 Florian Bernd   (Zycore)
     Copyright (c) 2018-2024 Joel Höner      (Zycore)
 
+### libopus (`third_party/opus`)
+
+Opus audio codec (Xiph.Org Foundation), version 1.5.2, vendored for `xapu.dll` Opus decoding (`src/formats/opus.cpp`). BSD-3-Clause. Full text: `third_party/opus/COPYING`.
+
+    Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+                        Jean-Marc Valin, Timothy B. Terriberry,
+                        CSIRO, Gregory Maxwell, Mark Borgerding,
+                        Erik de Castro Lopo, Mozilla, Amazon
+
 ### Mesa: GFX10 opcode names (`src/shader/gfx10_opcodes.inc`, `tools/gfx10-opcodes.py`)
 
 The opcode name tables are generated from Mesa's `src/amd/compiler/aco_opcodes.py` (tag `mesa-22.3.0`). MIT. The notice is kept at the top of `src/shader/gfx10_opcodes.inc`:
@@ -69,18 +78,6 @@ The GPU layer, the shader translator and what they need: https://github.com/larp
 ### D3D12 Memory Allocator (`third_party/larp/crates/larp-gpu/d3d12ma`)
 
 Vendored by LarpCity and compiled into its GPU layer. MIT, `Copyright (c) 2019-2026 Advanced Micro Devices, Inc. All rights reserved.` Full text: `LICENSE.txt` and `NOTICES.txt` in that folder.
-
-### opus-pure
-
-Opus decoding, a Rust crate from crates.io (https://github.com/stephenberry/opus-pure), version 0.2.4. BSD-3-Clause:
-
-    Copyright 2026 Stephen Berry
-    Copyright 2026 restsend.com
-    Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin,
-    Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding,
-    Erik de Castro Lopo, Mozilla, Amazon
-
-The crate's `LICENSE` and `ATTRIBUTION.md` carry the full text.
 
 ### Other Rust crates
 

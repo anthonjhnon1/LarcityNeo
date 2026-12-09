@@ -282,11 +282,6 @@ path = \"${LARP_FFI_DIR}/src/lib.rs\""
   add_executable(rust_gpu_smoke EXCLUDE_FROM_ALL tools/rust_gpu_smoke.cpp)
   target_link_libraries(rust_gpu_smoke PRIVATE larp_rust_gpu)
 
-  # The C++ xapu.dll decoding through the bridge's Opus functions, against a
-  # corpus the crate's test writes (tools/apu_smoke.cpp); not a CTest test.
-  add_executable(apu_smoke EXCLUDE_FROM_ALL tools/apu_smoke.cpp)
-  target_link_libraries(apu_smoke PRIVATE larp_rust_gpu)
-
   if(TARGET larp)
     target_sources(larp PRIVATE src/ffi/rust_gpu_app.cpp)
     target_compile_definitions(larp PRIVATE LARP_RUST_GPU)

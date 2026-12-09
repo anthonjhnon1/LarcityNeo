@@ -15,7 +15,6 @@
 mod heap;
 mod log;
 mod overlay;
-mod opus;
 mod upscale;
 mod heap_events;
 mod title_mips;

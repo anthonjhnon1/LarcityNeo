@@ -13,12 +13,10 @@
 // and XApuDequeueResult says "pending" until a command has run (apu_win.cpp,
 // `Async`, has the why and the how).
 //
-// The Opus decoder itself is not in this library: the Rust runtime decodes
-// with the `opus-pure` crate, and this build reaches the same crate through
-// the Rust bridge (larp/ffi/rust_gpu.h installs it with `set_decoder`).
-// Without one (a build with LARP_RUST_GPU=OFF, the unit tests) a stream
-// activates and every packet's result carries E_NOTIMPL; converting float
-// PCM needs none.
+// The Opus decoder itself is in `larp_formats` (`larp/formats/opus.h`, backed
+// by vendored Xiph.Org libopus) and installed by the app with `set_decoder`.
+// Without one installed (e.g. in unit tests that clear it) a stream activates
+// and every packet's result carries E_NOTIMPL; converting float PCM needs none.
 //
 // Not ported: the `diagnostics` feature's LARP_VOICE_LOG lines (`opus_log`).
 #pragma once

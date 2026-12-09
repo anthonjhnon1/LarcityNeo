@@ -43,14 +43,13 @@ the objects it hands out), which are Win64 function pointers either way.
   as functions that ask the runtime at each call.
 - `src/ffi/rust_gpu_app.cpp` — `larp::app::install_gpu()` for a `larp` built
   with the option; `apps/larp/gpu.cpp` defines the pure C++ one otherwise.
-- `include/larp/ffi/gpu_rust_runtime.h`, `ffi/larp-gpu-ffi/src/{opus,upscale}.rs` —
+- `include/larp/ffi/gpu_rust_runtime.h`, `ffi/larp-gpu-ffi/src/{upscale,overlay,heap}.rs` —
   what the C++ runtime takes from the library that is not the GPU layer's own
-  interface: Opus decoding for `xapu.dll` (the `opus-pure` crate, as the Rust
-  runtime; `hle::apu::set_decoder`) and the frame generators' lines for the
-  upscaler import hook. `apps/larp/imports.cpp` installs them and the layer's
-  side of the settings (`hle::settings::set_layer`), and hooks the upscaler's
-  and the ray-tracing builder's imports. `tools/apu_smoke.cpp` checks the
-  decoding against the Rust's output (`--target apu_smoke`).
+  interface: the frame generators' lines for the upscaler import hook, the
+  settings menu panel, and the bridge's allocator. `apps/larp/imports.cpp`
+  installs them and the layer's side of the settings (`hle::settings::set_layer`),
+  and hooks the upscaler's and the ray-tracing builder's imports. Opus decoding
+  for `xapu.dll` is native C++ (`src/formats/opus.cpp`, vendored `libopus`).
 - `cmake/RustGpu.cmake` — option `LARP_RUST_GPU` (default ON, affects only
   `larp.exe` and `rust_gpu_smoke`). Runs `cargo build --release --offline
   -j 4` with `RUSTUP_TOOLCHAIN=1.98.1` and imports the `.lib`. `larp_unit`,

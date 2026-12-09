@@ -96,7 +96,7 @@ struct State {
 
 void warn_no_decoder() {
   LARP_LOG_ONCE(Warn, "larp_hle::modules::apu",
-                "Opus stream: no decoder in this build (it comes with the Rust bridge, LARP_RUST_GPU); packets fail");
+                "Opus stream: no decoder installed (larp::hle::apu::set_decoder); packets fail");
 }
 
 // The first commands of each outcome are logged: the first packet decoded,
