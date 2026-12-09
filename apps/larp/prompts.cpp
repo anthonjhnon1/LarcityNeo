@@ -137,26 +137,22 @@ std::optional<std::string> place(const loader::LoadedImage& image, std::string_v
     case Asked::Kind::Forced: style = asked.style; break;
   }
   if (!style) return std::nullopt;
-  if (*style == Style::PlayStation) {
-    // Not ported (larp/game/prompts.h): the released build draws a
-    // PlayStation pad's symbols here.
-    log_text(Level::Warn, "larp::run",
-             "prompts: PlayStation symbols are not drawn by this build; the title's own button pictures stay");
-    return std::string("prompts        PlayStation symbols: not drawn by this build, the title's own pictures stay");
-  }
-  // With mouse and keyboard on, the keys it binds, not the stand-in pad's.
-  // (Bindings from a `bindings.ini`, LARP_MNK_BINDINGS, are not of the kind
-  // read here: the stand-in pad's keys are shown with them.)
-  if (const hle::gameinput::controls::Controls* controls = hle::gameinput::controls::active();
-      controls != nullptr && controls->enabled) {
-    game::prompts::use_bound_keys(hle::gameinput::controls::bound_keys_of(controls->keys));
+  if (*style == Style::KeyCaps) {
+    // With mouse and keyboard on, the keys it binds, not the stand-in pad's.
+    // (Bindings from a `bindings.ini`, LARP_MNK_BINDINGS, are not of the kind
+    // read here: the stand-in pad's keys are shown with them.)
+    if (const hle::gameinput::controls::Controls* controls = hle::gameinput::controls::active();
+        controls != nullptr && controls->enabled) {
+      game::prompts::use_bound_keys(hle::gameinput::controls::bound_keys_of(controls->keys));
+    }
   }
   const game::KnownBuild* build = game::identify(blake3_hex);
   if (build == nullptr) return std::nullopt;
   const std::expected<void, std::string> placed =
-      game::prompts::hook::install(image.base(), image.info(), build->key_prompts);
-  if (placed) return std::string("prompts        Keyboard key caps: hook placed");
-  return std::format("prompts        Keyboard key caps: {}", placed.error());
+      game::prompts::hook::install(image.base(), image.info(), build->key_prompts, *style);
+  const std::string_view label = *style == Style::PlayStation ? "PlayStation symbols" : "Keyboard key caps";
+  if (placed) return std::format("prompts        {}: hook placed", label);
+  return std::format("prompts        {}: {}", label, placed.error());
 }
 
 }  // namespace larp::app::prompts

@@ -51,6 +51,7 @@ struct Title {
   AssignString* assign_string = nullptr;
   /// Tests only: the labels' outlines in place of the host's fonts.
   GlyphSource glyph;
+  Style style = Style::KeyCaps;
 };
 std::atomic<const Title*> g_title{nullptr};
 
@@ -201,7 +202,9 @@ std::optional<std::span<const u8>> redrawn(std::vector<u8> original, const Title
     if (!fonts) fonts.emplace();
     return fonts->glyph(character);
   };
-  std::expected<std::vector<u8>, Refusal> result = key_caps(original, title.glyph ? title.glyph : from_fonts);
+  const GlyphSource& glyph_src = title.glyph ? title.glyph : from_fonts;
+  std::expected<std::vector<u8>, Refusal> result =
+      title.style == Style::PlayStation ? playstation(original, glyph_src) : key_caps(original, glyph_src);
   if (result) {
     std::unique_lock lock(g_kept_lock);
     if (const auto before = drawn_before(g_kept, original)) return before;
@@ -209,7 +212,9 @@ std::optional<std::span<const u8>> redrawn(std::vector<u8> original, const Title
     const std::span<const u8> movie(*kept);
     g_kept.drawn.push_back(Drawn{.original = std::move(original), .redrawn = movie});
     lock.unlock();
-    log_text(Level::Info, kModule, std::format("prompts: key caps drawn into the icon movie bytes={}", movie.size()));
+    log_text(Level::Info, kModule,
+             std::format("prompts: {} drawn into the icon movie bytes={}",
+                         title.style == Style::PlayStation ? "PlayStation symbols" : "key caps", movie.size()));
     return movie;
   }
   if (result.error() == Refusal::NotIconMovie) return std::nullopt;
@@ -310,7 +315,7 @@ std::expected<void, std::string> write_slot(uptr* slot, u32 rva, uptr value) {
 
 }  // namespace
 
-std::expected<void, std::string> install(uptr base, const pe::ImageInfo& info, HookOffsets offsets) {
+std::expected<void, std::string> install(uptr base, const pe::ImageInfo& info, HookOffsets offsets, Style style) {
   const std::expected<uptr, std::string> assign_string = code_address(base, info, offsets.string_assign.value);
   if (!assign_string) return std::unexpected(assign_string.error());
   const u32 slot_rva = offsets.movie_address_builder.value;
@@ -326,7 +331,7 @@ std::expected<void, std::string> install(uptr base, const pe::ImageInfo& info, H
   // Both addresses are code of the build the offsets belong to, checked to
   // lie in its code sections, and the types are those functions' arguments.
   if (!detail::set_title(reinterpret_cast<BuildAddress*>(build_address),
-                         reinterpret_cast<AssignString*>(*assign_string)))
+                         reinterpret_cast<AssignString*>(*assign_string), {}, style))
     return std::unexpected(std::string("the hook is already placed"));
   return write_slot(*slot, slot_rva, reinterpret_cast<uptr>(&detail::movie_address));
 }
@@ -411,8 +416,8 @@ void movie_address(void* self, UiString* out, const Location* location) {
   }
 }
 
-bool set_title(BuildAddress* build_address, AssignString* assign_string, GlyphSource glyph) {
-  const Title* mine = new Title{build_address, assign_string, std::move(glyph)};
+bool set_title(BuildAddress* build_address, AssignString* assign_string, GlyphSource glyph, Style style) {
+  const Title* mine = new Title{build_address, assign_string, std::move(glyph), style};
   const Title* none = nullptr;
   if (g_title.compare_exchange_strong(none, mine, std::memory_order_acq_rel)) return true;
   delete mine;

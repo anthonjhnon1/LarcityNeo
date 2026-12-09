@@ -101,6 +101,7 @@ larp_library(larp_game
   src/game/subrender.cpp
   src/game/settings.cpp
   src/game/prompts.cpp
+  src/game/prompts_playstation.cpp
   $<$<PLATFORM_ID:Windows>:src/game/prompts_font_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/game/prompts_hook_win.cpp>
   src/game/debug.cpp)
@@ -474,7 +475,8 @@ if(LARP_TESTS)
     tests/unit/formats/texture_test.cpp
     tests/unit/formats/deflate_test.cpp
     tests/unit/formats/gfx_test.cpp
-    tests/unit/game/prompts_test.cpp)
+    tests/unit/game/prompts_test.cpp
+    tests/unit/game/prompts_playstation_test.cpp)
   target_include_directories(larp_unit PRIVATE tests/unit)
   target_compile_definitions(larp_unit PRIVATE LARP_SOURCE_ROOT="${PROJECT_SOURCE_DIR}")
   target_link_libraries(larp_unit PRIVATE larp_core larp_pe larp_formats larp_loader larp_game larp_pipeline larp_hle larp_gpu larp_shader Zydis)
