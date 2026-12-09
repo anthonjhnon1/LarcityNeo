@@ -13,8 +13,10 @@
 #include <string>
 
 #include "larp/core/log.h"
+#include "larp/core/platform.h"
 #include "larp/hle/gpu_hooks.h"
 #include "larp/hle/runtime.h"
+#include "larp/hle/sound_class.h"
 
 #if defined(_MSC_VER)
 #define LARP_HLE_NOINLINE __declspec(noinline)
@@ -36,7 +38,12 @@ void sleep_from(u32 ms, uptr caller) {
   // as one.
   uptr place = 0;
   if (const std::optional<uptr> base = runtime::main_image(); base && caller >= *base) place = caller - *base;
+  const bool track_pacing = perfsw::sound_threads.on();
+  const u64 before_ns = track_pacing ? thread::now_ns() : 0;
   title_sleep(place, ms, &host_sleep);
+  if (track_pacing) {
+    (void)sound_class::observe_sleep(ms, before_ns, thread::now_ns());
+  }
 }
 
 // A decimal `u32` as Rust's `str::parse`: digits with an optional `+`, no
