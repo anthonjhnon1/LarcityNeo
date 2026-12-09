@@ -12,7 +12,9 @@
 #include "larp/core/hash.h"
 #include "larp/shader/emit/bitcode.h"
 #include "larp/shader/emit/container.h"
+#include "larp/shader/emit/emit.h"
 #include "larp/shader/emit/sampler.h"
+#include "larp/shader/emit/shader.h"
 
 using namespace larp;
 namespace bc = larp::shader::emit::bitcode;
@@ -98,6 +100,49 @@ TEST(emit_bitcode_skip_empty_edges) {
   const auto skipped = made(false);
   REQUIRE(skipped.has_value());
   CHECK(skipped == made(true));
+}
+
+// The AMD line's heap_first_lane_decision_table (shader.rs, e63f5f13): on by default on an AMD host under
+// Windows only; `1` / `0` (trimmed) say otherwise anywhere.
+TEST(emit_heap_first_lane_decision) {
+  using larp::shader::emit::detail::heap_first_lane_for;
+  struct Case {
+    bool amd, wine;
+    std::optional<std::string_view> value;
+    bool on;
+  };
+  const Case cases[] = {
+      {true, false, std::nullopt, true},  {true, true, std::nullopt, false}, {false, false, std::nullopt, false},
+      {false, true, std::nullopt, false}, {true, false, "", true},           {true, false, "  ", true},
+      {true, false, "0", false},          {true, false, " 0 ", false},       {true, true, "1", true},
+      {false, false, "1", true},          {false, true, " 1 ", true},        {false, false, "0", false},
+  };
+  for (const Case& c : cases) CHECK(heap_first_lane_for(c.amd, c.wine, c.value) == c.on);
+}
+
+// The AMD line's heap_handle_first_lane_pixel_only: the first lane is read (WAVE_OPS) only when asked, in a
+// pixel shader, for an index that is uniform, not constant, and outside the lane pairing.
+TEST(emit_heap_handle_first_lane) {
+  namespace es = larp::shader::emit;
+  const auto waves = [](bool pixel, bool constant, bool nonuniform, bool first_lane, bool paired) {
+    es::shader::Shader s(pixel);
+    const bc::V zero = s.m.i32_const(0);
+    const bc::V index =
+        constant ? s.m.i32_const(42) : s.op(s.entry, "threadId.i32", bc::Attr::ReadNone, s.t.i32, 93, {zero});
+    const auto call = [&] { s.heap_handle_with_first_lane(s.entry, index, false, nonuniform, {11, 0}, first_lane); };
+    if (paired) {
+      es::with_lane_pairs([&] { call(); });
+    } else {
+      call();
+    }
+    return (s.flags & es::shader::flags::kWaveOps) != 0;
+  };
+  CHECK(waves(true, false, false, true, false));
+  CHECK(!waves(true, false, false, false, false));
+  CHECK(!waves(true, false, true, true, false));
+  CHECK(!waves(true, true, false, true, false));
+  CHECK(!waves(false, false, false, true, false));
+  CHECK(!waves(true, false, false, true, true));
 }
 
 TEST(emit_bitcode_failures) {

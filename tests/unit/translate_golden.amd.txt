@@ -26,7 +26,7 @@
 25 ok Cs dxil 2560 17988f0b7e08567d ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 26 ok Cs dxil 2588 1370a218fdbf4f6e ud [0.0.0.0,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 27 err GFX10 code at 0x6c: a hardware SGPR input is not supported
-28 ok Ps dxil 3909 bd8bff160c7a1153 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 4221 2f8789efe641ec0c ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,5.0.271.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+28 ok Ps dxil 3997 eb9da07bc60aecc1 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 4297 27724768bbd3a00c ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,5.0.271.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 29 ok Cs dxil 4216 e1d88e14808f6f6a ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0,1.1]
 30 ok Cs dxil 2648 098ee661f7c09cc2 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 31 ok Cs dxil 2816 6740566ae6961c08 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0,1.1]
@@ -165,7 +165,7 @@
 164 err GFX10 code at 0xc4: v_sad_u16 is not supported | qm err GFX10 code at 0xc4: v_sad_u16 is not supported
 165 ok Vs dxil 2779 34f8d2ba4262b60d ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 166 ok Ps dxil 2635 1e682a91c59655d4 ud [2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
-167 ok Ps dxil 3627 388b8855fffb1bd8 ud [1.0.0.1,3.0.0.3,4.1.2.0,6.2.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.1]
+167 ok Ps dxil 3711 f0041246c19d809f ud [1.0.0.1,3.0.0.3,4.1.2.0,6.2.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.1]
 168 ok Cs dxil 2664 9afb0227424fba68 ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 2664 9afb0227424fba68 ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 169 ok Cs dxil 2536 3d5bb8eeb4f16169 ud [0.0.0.0,1.0.0.1,2.0.0.2,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 170 ok Cs dxil 2832 5336d3fbcce9e7c1 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
@@ -181,7 +181,7 @@
 180 ok Cs dxil 2644 8e0e590f9bafbb2e ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [1.0.0.1] sv [1.0] | qm ok Cs dxil 2644 8e0e590f9bafbb2e ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [1.0.0.1] sv [1.0]
 181 ok Vs dxil 2382 ce4dad40c416cff9 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 182 err GFX10 code at 0x48: v_mad_u32_u16 is not supported
-183 ok Ps dxil 3397 81cd8f97a4a1777f ud [1.0.0.1,2.0.0.2,4.1.2.0,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
+183 ok Ps dxil 3417 5c37e043c6706942 ud [1.0.0.1,2.0.0.2,4.1.2.0,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 184 ok Cs dxil 1860 74dd714669fe8bd3 ud [0.0.0.0,1.0.0.1,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 1860 74dd714669fe8bd3 ud [0.0.0.0,1.0.0.1,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 185 ok Ps dxil 2868 e65d6a067344fc1e ud [0.0.0.0,1.0.0.1,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 186 ok Vs dxil 3427 80b0df227d45aeb7 ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
@@ -228,7 +228,7 @@
 227 ok Cs dxil 2648 4beee336263326f7 ud [1.0.0.1,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 228 err GFX10 code at 0x7c: v_ldexp_f32 is not supported | qm err GFX10 code at 0x7c: v_ldexp_f32 is not supported
 229 ok Cs dxil 3044 bcb3dcd8b1f9a97a ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
-230 ok Ps dxil 3645 d56e66de51e7b914 ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
+230 ok Ps dxil 3721 675de17a14070adb ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 231 err malformed shader: XBCH stream does not inflate to its stated size
 232 ok Cs dxil 1972 0129619a5e6eee28 ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 1972 0129619a5e6eee28 ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 233 err GFX10 code at 0x84: image_sample_cd is not supported
@@ -315,7 +315,7 @@
 314 err malformed shader: XBCH stream does not inflate to its stated size
 315 ok Cs dxil 3368 047d1ea29560ce84 ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0,1.1]
 316 err malformed shader: XDAT entry out of bounds | qm err malformed shader: XDAT entry out of bounds
-317 ok Ps dxil 3253 238f3362faec5e7c ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+317 ok Ps dxil 3273 8156af0b379ba4b4 ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 318 ok Ps dxil 2507 2e83996617e356b1 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 319 err GFX10 code at 0x8c: a lane mask read as data is not supported
 320 err GFX10 code at 0x68: a typed-format load by index is not supported | qm err GFX10 code at 0x68: a typed-format load by index is not supported
@@ -353,12 +353,12 @@
 352 err GFX10 code at 0xc0: image_gather4_c_b_cl is not supported | qm err GFX10 code at 0xc0: image_gather4_c_b_cl is not supported
 353 ok Cs dxil 3056 63260ee634ce87e9 ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,6.2.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0,1.1]
 354 ok Cs dxil 2632 9b8410d62bbebde1 ud [0.0.0.0,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
-355 ok Ps dxil 3256 3bf0d9e8844dd2c6 ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+355 ok Ps dxil 3348 6510bacc11f42815 ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 356 ok Cs dxil 2680 7eb4e03223b2ec2c ud [0.0.0.0,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 2680 7eb4e03223b2ec2c ud [0.0.0.0,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 357 err GFX10 code at 0x44: LDS the program does not allocate is not supported
 358 ok Cs dxil 2740 f275433f93f9c3c6 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 1.0 cr [] sv [1.0]
 359 ok Cs dxil 2872 464f2eb87be1826d ud [1.0.0.1,2.0.0.2,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
-360 ok Ps dxil 4015 712aca3bf93a9c17 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 4279 7035996f774f3165 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,5.0.271.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+360 ok Ps dxil 4091 cd4fe8aa02e7cfb1 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 4355 e5898265632faa4c ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,5.0.271.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 361 err GFX10 code at 0x74: an image store of some channels is not supported
 362 err malformed shader: XBCH stream out of bounds
 363 err GFX10 code at 0x3c: a hardware SGPR input is not supported
@@ -382,7 +382,7 @@
 381 ok Vs dxil 3341 02699bf8964328a5 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [1.0.32.0] sv []
 382 ok Vs dxil 2758 fe5419641fe7f736 ud [3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 383 err GFX10 code at 0x38: a structured buffer of unknown stride is not supported
-384 ok Ps dxil 3795 49600e9d317ebfcf ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 3951 5e4ee59a93f4bca8 ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,5.0.271.0,6.1.263.0,7.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+384 ok Ps dxil 3879 ff5306d376c7516e ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 4039 e1f714909d259e1b ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0,5.0.271.0,6.1.263.0,7.1.264.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 385 ok Cs dxil 1972 48f6cdaf43ceb4ce ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 386 ok Vs dxil 2376 d07d998c58860b28 ud [2.0.0.2,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 387 ok Ps dxil 2861 b5a004be7a7d162d ud [0.0.0.0,1.0.0.1,2.0.0.2,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
@@ -453,7 +453,7 @@
 452 err GFX10 code at 0x7c: a 16-bit image atomic is not supported | qm err GFX10 code at 0x7c: a 16-bit image atomic is not supported
 453 err GFX10 code at 0x8c: an image dimension (cube loads or MSAA) is not supported
 454 err malformed shader: XBCH stream does not inflate to its stated size
-455 ok Ps dxil 2591 a22ddaf9deef42bb ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.1]
+455 ok Ps dxil 2607 9df30c8a5587a89d ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.1]
 456 ok Vs dxil 2680 ba3fa606f6336f5e ud [0.0.0.0,2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [] | qm ok Vs dxil 2680 ba3fa606f6336f5e ud [0.0.0.0,2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 457 err GFX10 code at 0x100: a buffer format is not supported
 458 err malformed shader: XBCH stream does not inflate to its stated size
@@ -462,7 +462,7 @@
 461 err GFX10 code at 0xb0: image_sample_cd_cl_o is not supported
 462 ok Cs dxil 3232 8622c96d2bb1684a ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 463 ok Cs dxil 2528 cd4e320c53434e0e ud [0.0.0.0,1.0.0.1,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
-464 ok Ps dxil 3473 922ed8ee10c36c76 ud [1.0.0.1,2.0.0.2,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 3977 73f508a482c11eda ud [1.0.0.1,2.0.0.2,4.1.2.0,7.0.271.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+464 ok Ps dxil 3489 dfe959c76c883294 ud [1.0.0.1,2.0.0.2,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Ps dxil 3989 b0c03b293993641d ud [1.0.0.1,2.0.0.2,4.1.2.0,7.0.271.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 465 ok Cs dxil 2808 ab7c6a3932dd6ba3 ud [0.0.0.0,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 466 ok Vs dxil 2588 b9c4c20518a36ab9 ud [0.0.0.0,1.0.0.1,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 467 ok Cs dxil 2572 1d73d9eeb84037fe ud [0.0.0.0,1.0.0.1,2.0.0.2,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
@@ -495,6 +495,6 @@
 494 err malformed shader: XBCH stream does not inflate to its stated size
 495 err GFX10 code at 0x88: image_sample_c_l_o is not supported
 496 ok Cs dxil 2688 4f586a7c95b44d33 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 2688 4f586a7c95b44d33 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
-497 ok Ps dxil 2975 868e3df61857c9fb ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.1]
+497 ok Ps dxil 2995 842fb9b3bf7cc943 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0,6.2.2.0,7.1.263.0,8.1.264.0] smp [] ss [] cbv [] srv [252] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.1]
 498 ok Cs dxil 3032 9f0074bb75f50bda ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 499 err GFX10 code at 0xc8: v_rndne_f64 is not supported

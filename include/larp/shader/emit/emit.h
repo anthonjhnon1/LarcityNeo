@@ -62,9 +62,22 @@ using by_hash::rules_for;
 void set_host_max_wave(u32 lanes) noexcept;
 // Whether lowering uses the forms for an adapter limited to 32 lanes.
 [[nodiscard]] bool host_uses_wave32() noexcept;
+// Whether the host GPU is AMD (the AMD line's lower.rs `set_host_amd`, 63a8adf4), as the layer finds the
+// adapter it made its device on. Only the AMD flavor's translation reads it (heap_first_lane).
+void set_host_amd(bool on) noexcept;
+// LARP_HEAP_FIRST_LANE (the AMD line's `heap_first_lane_enabled`, e63f5f13; the AMD flavor only,
+// core/flavor.h): a pixel shader's heap index that is neither constant nor NonUniformResourceIndex is read
+// from the first lane before the heap clamp. Without it amdxc64 (RDNA 2, 3 and 4) can make the handle an
+// out-of-bounds view-heap address and remove the device (larp #151, #636). On by default on an AMD host
+// under Windows, off on other hosts and under Wine; `1` / `0` say otherwise (read once). Never in the
+// NVIDIA flavor, whose translation is the release's.
+[[nodiscard]] bool heap_first_lane();
 
 namespace detail {
 extern thread_local bool lane_pairs;
+// heap_first_lane's decision (the Rust's `heap_first_lane_for`): an AMD host, Wine, and the variable's
+// value (nullopt: unset).
+[[nodiscard]] bool heap_first_lane_for(bool amd, bool wine, std::optional<std::string_view> value) noexcept;
 }
 // Runs `f` with a console wave64 program lowered for waves of 64 that the
 // lane pairing then makes of the host's (host_uses_wave32 is false inside).
