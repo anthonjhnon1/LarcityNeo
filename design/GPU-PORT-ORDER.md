@@ -148,7 +148,16 @@ The largest cycle: 87 modules, 140953 of 144468 lines.
   `staging::Staging` of its own; `host.rs` fills `StagingHooks` and `HeapfeedHooks` (`host_copy_send` is
   `copy_send_refs` with `CopyClass::Heap`) and calls `take_for_send`, `send`, `trim_uploads` and `line`.
   copystat.rs is built only with the `diagnostics` feature: nothing of it is ported.
-- Next, in this order: the copies of `shadow`, then `draw.rs`
+- `shadow`'s search for shader writes on the CPU (`gpu/shadow_back.h`): the kept threads (`wide`,
+  `wide_run`, `wide_behind`) and their jobs (`copy_jobs`), the snapshots noted and taken together
+  (`note_snapshots`, `take_snapshots`), the compare's pieces (`find_pieces`), the merge of a piece
+  (`back_piece`), the store of its runs (`store_runs`) and the `RACE` counts. `host::frame_thread`,
+  `watch::our_write` and `host::write_mapped` go through `BackHooks`. `Shadow`'s `writing`,
+  `copy_back_with`, `relay_merge` and `copy_back_done` call them, and `find_all` reads the snapshots
+  for `find_pieces`, once `Shadow` is ported. Not ported: the diagnostics-only counts (`STORED`,
+  `SNAP_STATS`, `GAPS`) and the Tracy zones.
+- Next, in this order: the rest of `shadow`'s copies (`Shadow` itself, the lookup, `let_go_idle`,
+  the owned uploads), then `draw.rs`
   (7,997: its `State` holds a `stage::Live` and reads tables through `stage::take`, `find`
   and `quick`) and `host.rs` (19,482: `HostList` is what `ListHooks`, `BarriersHooks` and
   `HudlessHooks` wait for; `retire_release` and the reaper are what `StageHooks` waits
