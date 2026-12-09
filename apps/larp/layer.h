@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "larp/core/base.h"
+#include "larp/gpu/wcdemand.h"
 
 #if defined(LARP_RUST_GPU)
 #include "larp/ffi/gpu_rust.h"
@@ -87,12 +88,28 @@ inline larp_rs_wcheap_lock_t c(const Lock& l) {
 
 // ---- memory
 inline void title_wc_heap([[maybe_unused]] uptr allocator) { LARP_LAYER(larp_rs_title_wc_heap(allocator);) }
-inline void wcdemand_arm([[maybe_unused]] uptr allocator) { LARP_LAYER(larp_rs_wcdemand_arm(allocator);) }
-inline void wcdemand_allocated([[maybe_unused]] uptr allocator, [[maybe_unused]] uptr at, [[maybe_unused]] usize len) {
-  LARP_LAYER(larp_rs_wcdemand_allocated(allocator, at, len);)
+// The write-combined heap committed on demand: the C++ port (gpu/wcdemand.h)
+// unless `LARP_WCDEMAND=rust` (then the Rust layer's, where there is one).
+inline void wcdemand_arm(uptr allocator) {
+  if (gpu::wcdemand::in_use())
+    gpu::wcdemand::arm(allocator);
+  else {
+    LARP_LAYER(larp_rs_wcdemand_arm(allocator);)
+  }
 }
-inline void wcdemand_freeing([[maybe_unused]] uptr allocator, [[maybe_unused]] uptr at) {
-  LARP_LAYER(larp_rs_wcdemand_freeing(allocator, at);)
+inline void wcdemand_allocated(uptr allocator, uptr at, usize len) {
+  if (gpu::wcdemand::in_use())
+    gpu::wcdemand::allocated(allocator, at, len);
+  else {
+    LARP_LAYER(larp_rs_wcdemand_allocated(allocator, at, len);)
+  }
+}
+inline void wcdemand_freeing(uptr allocator, uptr at) {
+  if (gpu::wcdemand::in_use())
+    gpu::wcdemand::freeing(allocator, at);
+  else {
+    LARP_LAYER(larp_rs_wcdemand_freeing(allocator, at);)
+  }
 }
 
 // ---- the streaming pager

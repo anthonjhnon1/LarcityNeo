@@ -19,7 +19,7 @@ Counts are Rust lines of the release (06c7b857). ~~Struck~~ modules are done in 
 | 9 | ~~nvapi~~ (253) | 253 | - |
 | 10 | ~~output_mode~~ (67) | 67 | - |
 | 11 | ~~tdr~~ (145) | 145 | - |
-| 12 | **cycle of 87**: aftermath (408), ~~allocators~~ (329), askwhy (993), ~~barriers~~ (1661), ~~bufobj~~ (2654), bvh (379), byteviews (162), capture (1707), ~~cardmem~~ (360), cardzones (1305), constcheck (339), copyback (2630), ~~copystat~~ (1703), ~~descriptor~~ (9943), ~~device~~ (420), dlss (1921), dlssfg (2758), draw (7997), ~~fence~~ (424), ~~ffx~~ (438), fillclose (214), ~~finals~~ (1630), formatviews (194), ~~frame~~ (205), ~~framewaits~~ (367), fsr (555), fsrfg (380), halves (189), ~~heapfeed~~ (2166), ~~heaps~~ (466), host (19744), ~~hostmem~~ (470), ~~hudless~~ (324), indirect (1090), ~~list~~ (3543), loopreport (113), made (61), memory (845), ~~mips~~ (2809), mvfg (674), nullviews (441), ~~object~~ (585), ~~overlay~~ (3167), ~~ownedslab~~ (328), ~~pager~~ (1425), passes (700), passrec (2080), pickwatch (182), pieces (1552), ~~pipeline~~ (11390), *pix* (2479), ~~planes~~ (435), ~~poolheap~~ (490), *query* (762), ~~queue~~ (1947), queues (470), ~~reflex~~ (582), ~~regions~~ (2554), ~~resource~~ (4350), rootsize (324), rt (5236), safecopy (368), ~~shader_cache~~ (465), shader_replace (1470), *shadow* (5226), sharpen (505), shows (312), ~~signature~~ (94), skinstat (126), slfg (1962), slotfree (537), sparse (655), ~~staging~~ (294), stall (419), ~~streamed~~ (295), tablefill (488), tableslots (230), ~~texevents~~ (4910), ~~texheap~~ (191), texlevels (332), texture (549), titleviews (279), vmcalls (460), watch (2497), wcdemand (206), wcheap (1565), writers (469) | 140953 | hdr, hud_layout, mfg, nvapi, output_mode, perf_flags, primitive, residency, sampler, submitzones, tdr |
+| 12 | **cycle of 87**: aftermath (408), ~~allocators~~ (329), askwhy (993), ~~barriers~~ (1661), ~~bufobj~~ (2654), bvh (379), byteviews (162), capture (1707), ~~cardmem~~ (360), cardzones (1305), constcheck (339), copyback (2630), ~~copystat~~ (1703), ~~descriptor~~ (9943), ~~device~~ (420), dlss (1921), dlssfg (2758), draw (7997), ~~fence~~ (424), ~~ffx~~ (438), fillclose (214), ~~finals~~ (1630), formatviews (194), ~~frame~~ (205), ~~framewaits~~ (367), fsr (555), fsrfg (380), halves (189), ~~heapfeed~~ (2166), ~~heaps~~ (466), host (19744), ~~hostmem~~ (470), ~~hudless~~ (324), indirect (1090), ~~list~~ (3543), loopreport (113), ~~made~~ (61), memory (845), ~~mips~~ (2809), mvfg (674), nullviews (441), ~~object~~ (585), ~~overlay~~ (3167), ~~ownedslab~~ (328), ~~pager~~ (1425), ~~passes~~ (700), passrec (2080), pickwatch (182), pieces (1552), ~~pipeline~~ (11390), *pix* (2479), ~~planes~~ (435), ~~poolheap~~ (490), *query* (762), ~~queue~~ (1947), queues (470), ~~reflex~~ (582), ~~regions~~ (2554), ~~resource~~ (4350), rootsize (324), rt (5236), safecopy (368), ~~shader_cache~~ (465), shader_replace (1470), *shadow* (5226), sharpen (505), shows (312), ~~signature~~ (94), ~~skinstat~~ (126), slfg (1962), slotfree (537), sparse (655), ~~staging~~ (294), stall (419), ~~streamed~~ (295), tablefill (488), tableslots (230), ~~texevents~~ (4910), ~~texheap~~ (191), texlevels (332), texture (549), titleviews (279), vmcalls (460), watch (2497), ~~wcdemand~~ (206), wcheap (1565), writers (469) | 140953 | hdr, hud_layout, mfg, nvapi, output_mode, perf_flags, primitive, residency, sampler, submitzones, tdr |
 | 13 | ~~console~~ (50) | 50 | - |
 | 14 | ~~dof~~ (208) | 208 | - |
 | 15 | ~~dxgi~~ (265) | 265 | console, device, object |
@@ -148,6 +148,28 @@ The largest cycle: 87 modules, 140953 of 144468 lines.
   `staging::Staging` of its own; `host.rs` fills `StagingHooks` and `HeapfeedHooks` (`host_copy_send` is
   `copy_send_refs` with `CopyClass::Heap`) and calls `take_for_send`, `send`, `trim_uploads` and `line`.
   copystat.rs is built only with the `diagnostics` feature: nothing of it is ported.
+- `made` and `wcdemand` (row 17zn): the line of host objects made by who asked, and the title's write-combined
+  heap committed as it is used. `made::install()` fills the `made_at` of `HeapsHooks`, `AllocatorsHooks` and
+  `TexheapHooks` (the caller's `std::source_location` for the Rust's `#[track_caller]` Location; sites with as
+  many objects are named in an order of their own, the Rust's is its hash map's); `host.rs` calls `made::at` for
+  its buffers and lists and `made::log` beside the frame line. `wcdemand::install()` fills
+  `HostmemHooks::wcdemand_figures`; the runtime's `GpuHooks` wcdemand entries and `apps/larp/layer.h`'s
+  `wcdemand_*` still call the Rust until they are flipped. Neither Rust module has tests: the C++ ones check
+  the line's text and, on a reservation of the test's own, the commits, the pages a live neighbour keeps, the
+  handler and the counts. `passes` and `skinstat` are built only with the `diagnostics` feature: nothing of them
+  is ported (`barriers`' and `queue`'s calls to `passes` and `draw`'s to `skinstat` are diagnostics too).
+- `shadow`'s wide work (row 17zo, `gpu/shadow_wide.h`): the kept threads (`wide_run`, `wide_behind`), the
+  snapshots noted and taken (`note_snapshots`, `take_snapshots`), the compares cut into jobs of about 1 MiB
+  that hold whole 64 KiB pieces (`find_pieces`, which `find_all` is to feed with each copy's mapping and
+  snapshot), `back_piece`, `race` and its counts, and the back and merge counts with `back_line`. `host`'s
+  `frame_thread` and `stall`'s notes go through `WideHooks`; the profiler zones and the diagnostics
+  (`wide_stats`, `SNAP_STATS`, `GAPS`, `STORED`'s line) are not ported. The jobs are `std::move_only_function`;
+  the batches are held by pointer (a deque's move may throw) and the kept threads' table is never destroyed, as
+  the Rust's static (destroying it at exit waits for them). The Rust has no tests of these: the cuts are checked
+  against its stated rules and the threaded compares against one thread's. Left of `shadow`: `Shadow` and the
+  table's lookup (`find`, `found`, `lookup`, `loose`), `writing` (which calls `note_snapshots` and
+  `back_class_add`), `copy_back_with` (`back_piece`), `copy_back_done` (`snapshots_noted_in`), the windows, the
+  card copies and the owned uploads, with `host.rs`'s buffer section.
 - Next, in this order: the copies of `shadow`, then `draw.rs`
   (7,997: its `State` holds a `stage::Live` and reads tables through `stage::take`, `find`
   and `quick`) and `host.rs` (19,482: `HostList` is what `ListHooks`, `BarriersHooks` and
