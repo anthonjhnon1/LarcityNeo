@@ -71,7 +71,7 @@
 70 err GFX10 code at 0x60: a hardware SGPR input is not supported
 71 ok Cs dxil 2740 315f4d7070e98bb4 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 72 err GFX10 code at 0xf0: a non-provoking vertex value is not supported | qm err GFX10 code at 0xf0: a non-provoking vertex value is not supported
-73 ok Cs dxil 3168 e95633c4c5cec75b ud [0.0.0.0,1.0.0.1,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+73 ok Cs dxil 3176 b5bfc9f40b3d333f ud [0.0.0.0,1.0.0.1,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 74 ok Cs dxil 2800 a09bad093b4fce02 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 75 err GFX10 code at 0xb0: v_cmp_nle_f64 is not supported
 76 ok Cs dxil 2604 32a177f188abb368 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 2604 32a177f188abb368 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
@@ -218,7 +218,7 @@
 217 err GFX10 code at 0x40: a typed-format load by index is not supported
 218 err malformed shader: container size disagrees with data
 219 ok Cs dxil 2884 ba36caf4efc51ff6 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
-220 ok Cs dxil 2912 e281b7c4f66cdcac ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 2912 e281b7c4f66cdcac ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+220 ok Cs dxil 2916 192fd944bffdfb3c ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Cs dxil 2916 192fd944bffdfb3c ud [1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 221 ok Cs dxil 2232 d5e4311b93a52c55 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 222 ok Vs dxil 2506 1f79af14f171b894 ud [1.0.0.1,2.0.0.2,3.0.0.3,5.1.263.0,6.1.264.0] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []
 223 err GFX10 code at 0x94: a conditional export is not supported
@@ -234,7 +234,7 @@
 233 err GFX10 code at 0x84: image_sample_cd is not supported
 234 err malformed shader: XBCH stream does not inflate to its stated size
 235 err GFX10 code at 0x8c: image_gather4_c_b is not supported
-236 ok Vs dxil 3839 ff6cdd4577e01a9a ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Vs dxil 3839 ff6cdd4577e01a9a ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
+236 ok Vs dxil 3843 b33b6e74f6ba0635 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0] | qm ok Vs dxil 3843 b33b6e74f6ba0635 ud [0.0.0.0,1.0.0.1,2.0.0.2,3.0.0.3,4.1.2.0] smp [] ss [] cbv [] srv [252,253] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv [1.0]
 237 err GFX10 code at 0x3c: a descriptor neither loaded nor built is not supported
 238 err GFX10 code at 0x44: a hardware SGPR input is not supported
 239 ok Ps dxil 2196 03d825ea8185000b ud [0.0.0.0,2.0.0.2] smp [] ss [] cbv [] srv [] uav [] riv [] hv [] ha 0 lds 0.0 cr [] sv []

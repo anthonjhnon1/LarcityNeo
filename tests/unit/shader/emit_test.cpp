@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "check.h"
+#include "larp/core/flavor.h"
 #include "larp/core/hash.h"
 #include "larp/shader/emit/bitcode.h"
 #include "larp/shader/emit/container.h"
@@ -21,6 +22,40 @@ namespace bc = larp::shader::emit::bitcode;
 namespace ct = larp::shader::emit::container;
 
 namespace {
+// Heap handles whose indices are one value (a thread's id plus 1) computed again before each handle, the
+// handles marked non-uniform as `flags` says: handle k takes the groups[k]-th computation (at most the k-th).
+// Written after opt::kReuse and opt::kDead with `reuse`, after kDead alone without: the module wired in the
+// shape the merges should leave, with the same instructions. Each handle has a first argument of its own, so
+// the handles are never one and only their indices are compared. The AMD line's handle_indices and
+// three_handle_indices (opt.rs, larp 17593790 and c17045ac), compared by what is written.
+std::optional<std::vector<u8>> heap_indices(const std::vector<bool>& flags, const std::vector<usize>& groups,
+                                            bool reuse) {
+  bc::Module m;
+  const bc::Ty i32t = m.int_ty(32);
+  const bc::Ty bool_t = m.int_ty(1);
+  m.function("main", m.func_ty(m.void_ty(), {}), std::nullopt, true);
+  const bc::V tid = m.function("dx.op.threadIdInGroup.i32", m.func_ty(i32t, {i32t, i32t}), bc::Attr::ReadNone, false);
+  const bc::V heap = m.function("dx.op.createHandleFromHeap", m.func_ty(i32t, {i32t, i32t, bool_t, bool_t}),
+                                bc::Attr::ReadNone, false);
+  const bc::V sink = m.function("dx.op.sink", m.func_ty(m.void_ty(), std::vector<bc::Ty>(flags.size() + 1, i32t)),
+                                bc::Attr::NoUnwind, false);
+  const usize b = m.new_block();
+  const bc::V k95 = m.i32_const(95), k0 = m.i32_const(0), k1 = m.i32_const(1);
+  const bc::V no = m.bool_const(false);
+  const bc::V lane = m.call(b, tid, {k95, k0});
+  std::vector<bc::V> made;
+  std::vector<bc::V> args{k0};
+  for (usize k = 0; k < flags.size(); ++k) {
+    made.push_back(m.bin(b, bc::Bin::Add, lane, k1));
+    args.push_back(m.call(b, heap, {m.i32_const(218 + static_cast<u32>(k)), made[groups[k]], no, m.bool_const(flags[k])}));
+  }
+  m.call(b, sink, args);
+  m.terminate(b, bc::Term::ret());
+  if (reuse) m.optimise(bc::opt::kReuse);
+  m.optimise(bc::opt::kDead);
+  return m.write();
+}
+
 std::string_view hash_of(std::span<const u8> b, std::array<char, 32>& hex) {
   hex = to_hex(blake3_128(b));
   return {hex.data(), hex.size()};
@@ -143,6 +178,33 @@ TEST(emit_heap_handle_first_lane) {
   CHECK(!waves(true, true, false, true, false));
   CHECK(!waves(false, false, false, true, false));
   CHECK(!waves(true, false, false, true, true));
+}
+
+// In the AMD flavor the index of a handle marked non-uniform is never merged with an equal index of one that
+// is not (a buffer's size query and its loads: amdxc64 crash, larp #208), and indices of one kind still merge
+// after one of the other kind; the NVIDIA flavor merges them all, as the release does.
+TEST(emit_opt_heap_index_kinds) {
+  const auto reused = [](const std::vector<bool>& flags) {
+    std::vector<usize> own(flags.size());
+    for (usize k = 0; k < own.size(); ++k) own[k] = k;
+    return heap_indices(flags, own, true);
+  };
+  const auto shaped = [](const std::vector<bool>& flags, const std::vector<usize>& groups) {
+    return heap_indices(flags, groups, false);
+  };
+  const auto apart = [](std::vector<usize> amd) { return flavor::kAmd ? amd : std::vector<usize>(amd.size(), 0); };
+  const auto two = reused({true, false});
+  REQUIRE(two.has_value());
+  CHECK(two == shaped({true, false}, apart({0, 1})));
+  CHECK(reused({true, true}) == shaped({true, true}, {0, 0}));
+  CHECK(reused({false, true, true}) == shaped({false, true, true}, apart({0, 1, 1})));
+  CHECK(reused({true, false, false}) == shaped({true, false, false}, apart({0, 1, 1})));
+  CHECK(reused({true, true, true}) == shaped({true, true, true}, {0, 0, 0}));
+  // One value indexing both kinds of handle, then an equal value for each kind: the two stay apart from it
+  // and from each other (each the first of its own kind for that value).
+  CHECK(heap_indices({false, true, false, true}, {0, 0, 2, 3}, true) == shaped({false, true, false, true}, apart({0, 0, 2, 3})));
+  // (the shapes differ: a merge that should not be is seen)
+  CHECK(shaped({true, false}, {0, 1}) != shaped({true, false}, {0, 0}));
 }
 
 TEST(emit_bitcode_failures) {
