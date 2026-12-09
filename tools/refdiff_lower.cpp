@@ -50,6 +50,7 @@
 #include <windows.h>
 #endif
 
+#include "larp/core/flavor.h"
 #include "larp/core/hash.h"
 #include "larp/gpu/host_shader.h"
 #include "larp/gpu/shader_cache.h"
@@ -308,6 +309,8 @@ std::pair<u32, std::vector<u8>> a_case(std::string_view line) {
 }
 
 int translate_run(const char* path, u64 limit, bool full) {
+  // The AMD flavor's record (translate_golden.amd.txt) is the AMD line's translation on an AMD host.
+  em::set_host_amd(flavor::kAmd);
   return each_line(path, limit, [&](u64 c, std::string_view line) {
     const auto [wave, data] = a_case(line);
     em::set_host_max_wave(wave);

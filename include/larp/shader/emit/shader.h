@@ -372,6 +372,10 @@ class Shader {
   // A descriptor heap handle, annotated with `props`; `nonuniform` when the
   // index may differ between lanes (`NonUniformResourceIndex`).
   V heap_handle(usize block, V index, bool sampler, bool nonuniform, std::pair<u32, u32> props);
+  // heap_handle with heap_first_lane's answer given: `first_lane` reads a pixel shader's uniform index
+  // that is not constant from the first lane ahead of the clamp (the AMD line's shader.rs, e63f5f13).
+  V heap_handle_with_first_lane(usize block, V index, bool sampler, bool nonuniform, std::pair<u32, u32> props,
+                                bool first_lane);
 
   // Stores, in `block`, the loop report's entry of the loop at console offset
   // `offset` of program `hash` (loop_report_entry) through the view at

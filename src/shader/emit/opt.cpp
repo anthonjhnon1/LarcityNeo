@@ -58,6 +58,7 @@
 #include <utility>
 #include <vector>
 
+#include "larp/core/flavor.h"
 #include "larp/shader/emit/bitcode.h"
 #include "larp/shader/emit/emit.h"
 #if __has_include("larp/shader/emit/shader.h")
@@ -90,6 +91,10 @@ constexpr u8 kSlotTables = 252;
 static_assert(kRootCbvSpace == shader::kRootCbvSpace && kSlotShifts == shader::kSlotShifts &&
               kSlotStrides == shader::kSlotStrides && kSlotTables == shader::kSlotTables);
 #endif
+
+// heap_index_kinds: the index of a heap handle that is not marked non-uniform, and of one that is.
+constexpr u8 kUniformIndex = 1;
+constexpr u8 kNonUniformIndex = 2;
 
 // Thrown where the Rust panics.
 struct OptPanic {};
@@ -944,10 +949,49 @@ struct Optimiser {
     return *f3 == 0;
   }
 
+  // Per instruction: how the handles createHandleFromHeap makes with it as
+  // their index take it, kUniformIndex and kNonUniformIndex (0: none does).
+  // The AMD flavor only (the AMD line's opt.rs, larp 17593790): a buffer's
+  // size query gets a handle of its own with a non-uniform index (the
+  // lowering's size_view_handle: amdxc64 reads a null pointer, at 0x8, when a
+  // getDimensions shares a uniform heap handle with the buffer's loads). Its
+  // index is computed apart from the loads' handle's, the same way, and one
+  // value for both, after a merge of the two, crashes the same compiler again
+  // (22 compute programs of the title on an RX 9070 XT, larp #208). merge
+  // keeps two such indices apart.
+  [[nodiscard]] std::vector<u8> heap_index_kinds() const {
+    std::vector<u8> kinds(m.insts_.size(), 0);
+    if (!flavor::kAmd) return kinds;
+    for (const Inst& inst : m.insts_) {
+      const Op& op = inst.op;
+      if (op.kind != Op::Call || !at(m.funcs_, op.code).name.starts_with("dx.op.createHandleFromHeap")) continue;
+      // (opcode, index, samplerHeap, nonUniformIndex)
+      if (op.args.size() < 4 || op.args[1].kind != V::Inst) continue;
+      const std::optional<std::pair<u32, u64>> flag = int_k(op.args[3]);
+      at(kinds, op.args[1].index) |= flag && flag->second == 0 ? kUniformIndex : kNonUniformIndex;
+    }
+    return kinds;
+  }
+
   // kFold, kReuse, kFacts, kLoads and kFixed: one walk over the dominator
   // tree. Returns whether anything changed.
   bool merge(u32 passes) {
     if (m.blocks_.empty()) return false;
+    std::vector<u8> kinds = heap_index_kinds();
+    // Two values that index handles of different kinds stay two (see
+    // heap_index_kinds); a merge makes the kept one index both kinds.
+    const auto kinds_apart = [&](u32 i, V first) {
+      if (first.kind != V::Inst) return false;
+      const u8 a = at(kinds, i), b = at(kinds, first.index);
+      return a != 0 && b != 0 && a != b;
+    };
+    // A value kept apart from the first of its key (by kind, above) is the
+    // first of its own kind for that key: later equal values of that kind
+    // merge into it rather than each staying apart (larp c17045ac). One map
+    // for `known` (undone as the walk leaves a block, like `known`), one for
+    // the block's reads and one for its joins (both cleared with theirs).
+    std::map<std::pair<u32, u8>, u32> alt_known, alt_read, alt_joins;
+    std::vector<std::pair<u32, u8>> alt_known_undo;
     const std::vector<Effect> fx = effects();
     const Tree tree = dominator_tree();
     std::optional<std::pair<bool, FixedFuncs>> fixed;
@@ -1002,7 +1046,7 @@ struct Optimiser {
     struct Step {
       bool enter = true;
       usize b = 0;
-      usize known_mark = 0, bits_mark = 0, cmp_mark = 0;
+      usize known_mark = 0, bits_mark = 0, cmp_mark = 0, alt_mark = 0;
     };
     std::vector<Step> steps{Step{true, 0, 0, 0, 0}};
     const auto known_bit = [&](V v) {
@@ -1016,6 +1060,8 @@ struct Optimiser {
       if (!step.enter) {
         for (usize n = step.known_mark; n < known_undo.size(); ++n) known.remove(known_undo[n].first, known_undo[n].second);
         known_undo.resize(step.known_mark);
+        for (usize n = step.alt_mark; n < alt_known_undo.size(); ++n) alt_known.erase(alt_known_undo[n]);
+        alt_known_undo.resize(step.alt_mark);
         for (usize n = step.bits_mark; n < facts.bits_undo.size(); ++n) at(facts.bits, facts.bits_undo[n]) = 0;
         facts.bits_undo.resize(step.bits_mark);
         for (usize n = step.cmp_mark; n < facts.compares_undo.size(); ++n) facts.compares.erase(facts.compares_undo[n]);
@@ -1026,6 +1072,7 @@ struct Optimiser {
       const usize known_mark = known_undo.size();
       const usize bits_mark = facts.bits_undo.size();
       const usize cmp_mark = facts.compares_undo.size();
+      const usize alt_mark = alt_known_undo.size();
       // Reached from one block alone, by one side of its branch: the
       // condition is that side's, here and in every block below.
       if ((passes & kFacts) != 0 && at(tree.preds, b).size() == 1) {
@@ -1037,9 +1084,11 @@ struct Optimiser {
       }
       const bool has_bits = !facts.bits_undo.empty();
       read.clear();
+      alt_read.clear();
       // Two joins of the same values from the same blocks are one.
       if ((passes & kReuse) != 0 && at(m.blocks_, b).phis.size() > 1) {
         joins.clear();
+        alt_joins.clear();
         for (const u32 p : m.blocks_[b].phis) {
           if (at(repl, p).has_value()) continue;
           const Ty ty = at(m.insts_, p).ty;
@@ -1053,9 +1102,21 @@ struct Optimiser {
           // another.
           key.emplace_back(usize{ty.id}, V::global(0xFFFF'FFFF));
           const auto [it, fresh] = joins.try_emplace(std::move(key), V::inst(p));
-          if (!fresh) {
-            repl[p] = it->second;
+          if (fresh) continue;
+          const V first = it->second;
+          if (!kinds_apart(p, first)) {
+            if (first.kind == V::Inst) at(kinds, first.index) |= at(kinds, p);
+            repl[p] = first;
             changed = true;
+            continue;
+          }
+          // Apart by kind: the first of this kind, if any.
+          const std::pair<u32, u8> slot{first.index, at(kinds, p)};
+          if (const auto alt = alt_joins.find(slot); alt != alt_joins.end()) {
+            repl[p] = V::inst(alt->second);
+            changed = true;
+          } else {
+            alt_joins.emplace(slot, p);
           }
         }
       }
@@ -1100,9 +1161,21 @@ struct Optimiser {
         if (unchanging) {
           const Lookup l = known.get_or_insert(m.insts_, m.types_, i);
           if (l.kind == Lookup::Hit) {
-            at(repl, i) = l.first;
-            changed = true;
-            continue;
+            if (!kinds_apart(i, l.first)) {
+              if (l.first.kind == V::Inst) at(kinds, l.first.index) |= at(kinds, i);
+              at(repl, i) = l.first;
+              changed = true;
+              continue;
+            }
+            // Apart by kind: the first of this kind, if any.
+            const std::pair<u32, u8> slot{l.first.index, at(kinds, i)};
+            if (const auto alt = alt_known.find(slot); alt != alt_known.end()) {
+              at(repl, i) = V::inst(alt->second);
+              changed = true;
+              continue;
+            }
+            alt_known.emplace(slot, i);
+            alt_known_undo.push_back(slot);
           }
           if (l.kind == Lookup::Inserted) known_undo.emplace_back(l.hash, i);
         }
@@ -1111,12 +1184,26 @@ struct Optimiser {
         if ((passes & kLoads) != 0 && (cls == Effect::Reads || cls == Effect::Lanes)) {
           const Lookup l = read.get_or_insert(m.insts_, m.types_, i);
           if (l.kind == Lookup::Hit) {
-            at(repl, i) = l.first;
-            changed = true;
-            continue;
+            if (!kinds_apart(i, l.first)) {
+              if (l.first.kind == V::Inst) at(kinds, l.first.index) |= at(kinds, i);
+              at(repl, i) = l.first;
+              changed = true;
+              continue;
+            }
+            // Apart by kind: the first of this kind, if any.
+            const std::pair<u32, u8> slot{l.first.index, at(kinds, i)};
+            if (const auto alt = alt_read.find(slot); alt != alt_read.end()) {
+              at(repl, i) = V::inst(alt->second);
+              changed = true;
+              continue;
+            }
+            alt_read.emplace(slot, i);
           }
         }
-        if (cls == Effect::Writes) read.clear();
+        if (cls == Effect::Writes) {
+          read.clear();
+          alt_read.clear();
+        }
         kept.push_back(i);
       }
       m.blocks_[b].body = std::move(kept);
@@ -1125,7 +1212,7 @@ struct Optimiser {
         if (has_bits) c = known_bit(c);
         term->cond = c;
       }
-      steps.push_back(Step{false, 0, known_mark, bits_mark, cmp_mark});
+      steps.push_back(Step{false, 0, known_mark, bits_mark, cmp_mark, alt_mark});
       const std::vector<usize>& children = tree.children[b];
       for (usize n = children.size(); n-- > 0;) steps.push_back(Step{true, children[n], 0, 0, 0});
     }

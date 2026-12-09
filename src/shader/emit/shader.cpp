@@ -291,6 +291,19 @@ V Shader::annotate(usize block, V h, u32 props0, u32 props1) {
 }
 
 V Shader::heap_handle(usize block, V index, bool sampler, bool nonuniform, std::pair<u32, u32> props) {
+  return heap_handle_with_first_lane(block, index, sampler, nonuniform, props, heap_first_lane());
+}
+
+V Shader::heap_handle_with_first_lane(usize block, V index, bool sampler, bool nonuniform,
+                                      std::pair<u32, u32> props, bool first_lane) {
+  // On Windows AMD (amdxc64, RDNA 2/3/4: larp #151, #636) a table's descriptor index comes from
+  // rawBufferLoad, a VGPR; read from the first lane ahead of the clamp, the handle's load stays scalar
+  // and no longer faults past the view heap. Pixel shaders only, so compute shaders keep their
+  // per-lane values (iceboerg00/larp-amd 5d7f95f).
+  if (first_lane && pixel && !nonuniform && index.kind != V::Const && !detail::lane_pairs) {
+    flags |= flags::kWaveOps;
+    index = op(block, "waveReadLaneFirst.i32", Attr::NoUnwind, t.i32, 118, {index});
+  }
   // a view index past the host heap (set_view_heap_limit) reads its null slot instead
   const u32 limit = g_view_limit.load(std::memory_order_relaxed);
   // (as `dx.op.binary` UMin: a compare and select emitted here made the bitcode invalid)
@@ -665,6 +678,9 @@ std::vector<u8> Shader::finish() {
   m.named_md("dx.shaderModel", {sm});
   m.named_md("dx.entryPoints", {entry_md});
 
+  // (LARP_JOIN_EDGES: one exit block for a loop whose exits all lead to one
+  // join, as DXC writes them; before the latches are made one)
+  if (join_edges()) m.skip_empty_edges();
   // dxil-spirv's structurizer (vkd3d-proton v3.1-83 and later) takes the
   // module as the lowering made it, once every loop has one latch.
   m.single_latches();

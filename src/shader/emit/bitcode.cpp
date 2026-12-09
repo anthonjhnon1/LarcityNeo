@@ -543,6 +543,61 @@ bool Module::live(std::vector<bool>& out) const {
   return ok;
 }
 
+void Module::skip_empty_edges() {
+  if (failed_) return;
+  const usize n = blocks_.size();
+  std::vector<bool> reached(n, false);
+  {
+    std::vector<usize> stack;
+    if (n > 0) {
+      reached[0] = true;
+      stack.push_back(0);
+    }
+    while (!stack.empty()) {
+      const usize b = stack.back();
+      stack.pop_back();
+      for (const usize s : successors(blocks_[b].term)) {
+        if (!reached[s]) {
+          reached[s] = true;
+          stack.push_back(s);
+        }
+      }
+    }
+  }
+  std::vector<std::vector<usize>> preds(n);
+  for (usize b = 0; b < n; ++b) {
+    if (!reached[b]) continue;
+    for (const usize s : successors(blocks_[b].term)) preds[s].push_back(b);
+  }
+  for (usize t = 1; t < n; ++t) {
+    if (!reached[t] || !blocks_[t].phis.empty() || !blocks_[t].body.empty()) continue;
+    const std::optional<Term>& own = blocks_[t].term;
+    if (!own || own->kind != Term::Br) continue;
+    const usize target = own->taken;
+    if (preds[t].size() != 1) continue;
+    const usize p = preds[t][0];
+    if (target == t || p == t || successors(blocks_[p].term).contains(target)) continue;
+    const auto to = [&](usize x) { return x == t ? target : x; };
+    if (std::optional<Term>& before = blocks_[p].term; before && before->kind == Term::Br) {
+      before->taken = to(before->taken);
+    } else if (before && before->kind == Term::CondBr) {
+      before->taken = to(before->taken);
+      before->other = to(before->other);
+    }
+    for (const u32 id : blocks_[target].phis) {
+      Op& op = insts_[id].op;
+      if (op.kind != Op::Phi) continue;
+      for (auto& in : op.incoming) {
+        if (in.second == t) in.second = p;
+      }
+    }
+    // (no way in: not written)
+    preds[t].clear();
+    if (const auto k = std::ranges::find(preds[target], t); k != preds[target].end()) *k = p;
+    blocks_[t].term = Term::ret();
+  }
+}
+
 void Module::single_latches() {
   if (failed_) return;
   split_shared_latches();

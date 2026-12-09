@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <string>
 
+#include "larp/core/flavor.h"
+#include "larp/core/platform.h"
 #include "larp/shader/emit/container.h"
 #include "larp/shader/emit/sites.h"
 
@@ -17,6 +19,7 @@ thread_local bool lane_pairs = false;
 namespace {
 
 std::atomic<u32> g_host_max_wave{0};
+std::atomic<bool> g_host_amd{false};
 
 // Rust's `str::trim`: without the leading and trailing White_Space code points.
 std::string_view trimmed(std::string_view s) noexcept {
@@ -95,6 +98,24 @@ std::optional<std::string> env(const char* name) {
 
 void set_host_max_wave(u32 lanes) noexcept { g_host_max_wave.store(lanes, std::memory_order_relaxed); }
 
+void set_host_amd(bool on) noexcept { g_host_amd.store(on, std::memory_order_relaxed); }
+
+namespace detail {
+bool heap_first_lane_for(bool amd, bool wine, std::optional<std::string_view> value) noexcept {
+  const std::string_view t = value ? trimmed(*value) : std::string_view();
+  if (value && t == "1") return true;
+  if (value && t == "0") return false;
+  return amd && !wine;
+}
+}  // namespace detail
+
+bool heap_first_lane() {
+  if (!flavor::kAmd) return false;
+  static const std::optional<std::string> value = env("LARP_HEAP_FIRST_LANE");
+  return detail::heap_first_lane_for(g_host_amd.load(std::memory_order_relaxed), thread::under_wine(),
+                                     value ? std::optional<std::string_view>(*value) : std::nullopt);
+}
+
 bool host_uses_wave32() noexcept {
   // (lane pairs: lowered for waves of 64, which the pairing then makes of the host's)
   if (detail::lane_pairs) return false;
@@ -125,6 +146,19 @@ bool loop_report() {
     if (!sites::counted()) return false;
     const auto v = env("LARP_LOOP_REPORT");
     return v && *v != "0";
+  }();
+  return on;
+}
+
+bool join_edges() {
+  static const bool on = [] {
+    if (!flavor::kAmd) return false;
+    // The AMD line's `windows_switch`: `1` on, `0` off (trimmed), anything else the default.
+    const auto v = env("LARP_JOIN_EDGES");
+    const std::string_view t = v ? trimmed(*v) : std::string_view();
+    if (t == "1") return true;
+    if (t == "0") return false;
+    return !thread::under_wine();
   }();
   return on;
 }
