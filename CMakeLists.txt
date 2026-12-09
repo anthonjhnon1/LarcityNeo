@@ -171,7 +171,10 @@ target_sources(larp_gpu PRIVATE src/gpu/shader_cache.cpp
   $<$<PLATFORM_ID:Windows>:src/gpu/pipeline_manifest_win.cpp>)
 target_link_libraries(larp_gpu PUBLIC larp_shader larp_pipeline)
 # The leaves the release added and what is ported after them (design/PROGRESS.md rows 17t on).
-target_sources(larp_gpu PRIVATE src/gpu/output_mode.cpp src/gpu/dof.cpp src/gpu/submitzones.cpp
+target_sources(larp_gpu PRIVATE src/gpu/output_mode.cpp src/gpu/dof.cpp src/gpu/submitzones.cpp src/gpu/titleviews.cpp
+  $<$<PLATFORM_ID:Windows>:src/gpu/titleviews_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/gpu/safecopy_win.cpp>
+  $<$<PLATFORM_ID:Windows>:src/gpu/safecopy_read.asm>
   $<$<PLATFORM_ID:Windows>:src/gpu/hdr_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/hud_layout_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/tdr_win.cpp>
@@ -487,6 +490,10 @@ if(LARP_TESTS)
     tests/unit/gpu/bufobj_test.cpp tests/unit/gpu/shadow_table_test.cpp)
   # larp-gpu's memory-management cluster.
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardmem_test.cpp)
+  # safecopy.rs: reads of title memory in place.
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/gpu/safecopy_test.cpp>)
+  # titleviews.rs: the title's views of its physical pages.
+  target_sources(larp_unit PRIVATE tests/unit/gpu/titleviews_test.cpp)
   # larp-gpu: the frame-presentation modules.
   target_sources(larp_unit PRIVATE tests/unit/gpu/mfg_test.cpp
     tests/unit/gpu/framewaits_test.cpp tests/unit/gpu/planes_test.cpp
@@ -769,6 +776,11 @@ if(LARP_TESTS)
   add_test(NAME refdiff_gpu_shadow_table COMMAND ${CMAKE_COMMAND}
     -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-shadow-table -DARGS=2000
     -DOUT=${PROJECT_BINARY_DIR}/gpu_shadow_table_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_shadow_table_golden.txt
+    -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
+  # titleviews.rs's views of physical pages vs the Rust: 400 cases of 80 steps.
+  add_test(NAME refdiff_gpu_titleviews COMMAND ${CMAKE_COMMAND}
+    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-titleviews -DARGS=400
+    -DOUT=${PROJECT_BINARY_DIR}/gpu_titleviews_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_titleviews_golden.txt
     -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
   # larp-gpu's memory-management cluster (tools/refdiff_gpu_mem.cpp), 2,000 of 30,000 cases each.
   target_sources(refdiff PRIVATE tools/refdiff_gpu_mem.cpp)
