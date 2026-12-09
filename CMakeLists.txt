@@ -261,7 +261,7 @@ larp_library(larp_shader
   src/shader/emit/pairs.cpp
   src/shader/emit/container.cpp
   src/shader/emit/validator_win.cpp)
-target_link_libraries(larp_shader PUBLIC larp_core larp_formats)
+target_link_libraries(larp_shader PUBLIC larp_core larp_formats $<$<PLATFORM_ID:Windows>:d3d12 dxgi>)
 # larp-shader emit/wave.rs, counted.rs and threading.rs.
 target_sources(larp_shader PRIVATE src/shader/emit/wave.cpp src/shader/emit/counted.cpp src/shader/emit/threading.cpp)
 # larp-shader emit/by_hash.rs with its tables, emit/sites.rs (the table and the synthetic instructions) and the
@@ -287,7 +287,7 @@ target_sources(larp_shader PRIVATE ${CMAKE_BINARY_DIR}/gen/shader_sources.cpp)
 # Rust's order), and the driver of emit/mod.rs (translate.cpp).
 target_sources(larp_shader PRIVATE src/shader/io.cpp src/shader/emit/shader.cpp src/shader/emit/opt.cpp
   src/shader/emit/made.cpp src/shader/emit/alike.cpp src/shader/emit/own_bits.cpp src/shader/emit/rect.cpp
-  src/shader/emit/host_stubs.cpp src/shader/emit/translate.cpp
+  src/shader/emit/host_stubs.cpp $<$<PLATFORM_ID:Windows>:src/shader/emit/host_win.cpp> src/shader/emit/translate.cpp
   src/shader/emit/lower_free_a.cpp src/shader/emit/lower_free_b.cpp src/shader/emit/lower_free_c.cpp
   src/shader/emit/lower_run_a.cpp src/shader/emit/lower_run_b.cpp src/shader/emit/lower_run_c.cpp
   src/shader/emit/lower_values_a.cpp src/shader/emit/lower_values_b.cpp
@@ -557,6 +557,7 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/apps/ziplogs_test.cpp apps/larp/ziplogs.cpp)
   # `larp nv-profile` on a driver of the test's own: none reaches nvapi64.dll.
   target_sources(larp_unit PRIVATE tests/unit/apps/nvprofile_test.cpp apps/larp/nvprofile.cpp)
+  target_sources(larp_unit PRIVATE tests/unit/shader/emit_host_test.cpp)
   add_test(NAME larp_unit COMMAND larp_unit)
 
   add_executable(pe_inspect tools/pe_inspect.cpp)
