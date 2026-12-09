@@ -88,6 +88,12 @@ inline constexpr u32 kDefaultLoopLimit = u32{1} << 20;
 // Whether a lane stopped by the iteration limit says so: in diagnostics
 // builds with LARP_LOOP_REPORT set (not `0`). Read once.
 [[nodiscard]] bool loop_report();
+// LARP_JOIN_EDGES (the AMD line's emit/mod.rs `join_edges`, in the AMD flavor only, core/flavor.h): empty
+// edge blocks are left out of the module (bitcode::Module::skip_empty_edges), so a loop whose exits all
+// lead to one join has one exit block, as DXC writes it, not one empty block per exit, which AMD's
+// compiler joined behind per-lane flags. On by default on Windows, off under Wine; `1` / `0` say
+// otherwise. Never in the NVIDIA flavor, whose translation is the release's. Read once.
+[[nodiscard]] bool join_edges();
 // The clean-up passes that run over a translated program before it is
 // written (bitcode/opt.rs's pass bits): LARP_SHADER_OPT, every pass when it
 // is unset. Read once.

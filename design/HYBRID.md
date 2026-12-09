@@ -310,6 +310,7 @@ as the regular AMD build does.
 | The layer's side of the settings | | `antilag::set`, and `frame::setting_rate` with the cap the title's settings block takes | `hle::settings::Layer` (`antilag_set`, `frame_setting_rate`), `apps/larp/imports.cpp` |
 | The tick hook | Reflex's markers | the Anti-Lag 2 update first, then Reflex's markers | `apps/larp/hooks.cpp` (`ingame_ticking`), `apps/larp/layer.h` |
 | A mip branch that is not transcribed | stops at once | waits 5 s first, so a lost device is logged by the thread that saw it | `apps/larp/mips.cpp` (`unreached`) |
+| The C++ shader translator (not on the title's path yet; `refdiff_translate`) | the release's | `LARP_JOIN_EDGES`: empty edge blocks left out (larp ca64b8f7), on under Windows, off under Wine | `emit::join_edges`, `bitcode::Module::skip_empty_edges` |
 | Start options of the settings file | | `heap_first_lane`, `coherent_views`, `no_live_quads`, `cores`, `fsr_fg_version`: each sets the variable the layer reads unless the environment has it; `default` sets nothing. Not written into a new file; the settings reader passes over them | `apps/larp/flavor_amd.h` (`larp run` calls `amd::start_options`), `hle::settings::flavor_key` |
 
 The two refdiff tests over the settings table (`refdiff_game_dump`, `refdiff_settings_file`) compare with
@@ -318,8 +319,11 @@ The two refdiff tests over the settings table (`refdiff_game_dump`, `refdiff_set
 
 Not in the AMD flavor: the settings menu's `antilag2` row and its status line (Neo has no menu), and the
 C++ ports of `larp-gpu` and `larp-shader` files that the AMD line changes (`pipeline/make.rs`,
-`pipeline/created.rs`, `frame.rs`, `shader_cache.rs`, `emit/*`): those ports follow the release and are
-not on the title's path, the AMD line's Rust is.
+`pipeline/created.rs`, `frame.rs`, `shader_cache.rs`, `emit/*`) but the translator's row in the table
+above: those ports follow the release and are not on the title's path, the AMD line's Rust is. So the C++
+translation is not yet the AMD line's: its `LARP_LOOP_EXIT`, `LARP_COHERENT_VIEWS`, `LARP_BVH_FENCES`,
+`LARP_DEFER_DISCARDS`, `LARP_NO_LIVE_QUADS` and the switches' part in the shader cache's key
+(`kSwitches`) are still to come.
 
 ## What the release's program does that this one does not
 

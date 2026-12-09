@@ -71,6 +71,15 @@ if(LARP_RUST_SRC STREQUAL "amd")
       set_tests_properties(${test} PROPERTIES ENVIRONMENT "LARP_GOLDEN_FLAVOR=amd")
     endif()
   endforeach()
+  # The translator end to end compares with the AMD line's translation on an AMD host under Windows,
+  # its switches at their defaults whatever the environment has; the stages apart
+  # (the Rust harness's lower_cases.rs) with the release's, the switch off.
+  if(TEST refdiff_translate)
+    set_tests_properties(refdiff_translate PROPERTIES ENVIRONMENT "LARP_GOLDEN_FLAVOR=amd;LARP_JOIN_EDGES=")
+  endif()
+  if(TEST refdiff_emit_lower)
+    set_tests_properties(refdiff_emit_lower PROPERTIES ENVIRONMENT "LARP_JOIN_EDGES=0")
+  endif()
 endif()
 
 # The AMD flavor's start options are read the same in every flavor's unit tests.

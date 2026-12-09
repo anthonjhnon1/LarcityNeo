@@ -665,6 +665,9 @@ std::vector<u8> Shader::finish() {
   m.named_md("dx.shaderModel", {sm});
   m.named_md("dx.entryPoints", {entry_md});
 
+  // (LARP_JOIN_EDGES: one exit block for a loop whose exits all lead to one
+  // join, as DXC writes them; before the latches are made one)
+  if (join_edges()) m.skip_empty_edges();
   // dxil-spirv's structurizer (vkd3d-proton v3.1-83 and later) takes the
   // module as the lowering made it, once every loop has one latch.
   m.single_latches();

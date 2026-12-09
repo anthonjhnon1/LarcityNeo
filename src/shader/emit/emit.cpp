@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <string>
 
+#include "larp/core/flavor.h"
+#include "larp/core/platform.h"
 #include "larp/shader/emit/container.h"
 #include "larp/shader/emit/sites.h"
 
@@ -125,6 +127,19 @@ bool loop_report() {
     if (!sites::counted()) return false;
     const auto v = env("LARP_LOOP_REPORT");
     return v && *v != "0";
+  }();
+  return on;
+}
+
+bool join_edges() {
+  static const bool on = [] {
+    if (!flavor::kAmd) return false;
+    // The AMD line's `windows_switch`: `1` on, `0` off (trimmed), anything else the default.
+    const auto v = env("LARP_JOIN_EDGES");
+    const std::string_view t = v ? trimmed(*v) : std::string_view();
+    if (t == "1") return true;
+    if (t == "0") return false;
+    return !thread::under_wine();
   }();
   return on;
 }

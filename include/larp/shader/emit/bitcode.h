@@ -459,6 +459,18 @@ class Module {
   Md md_node(std::vector<std::optional<Md>> ops);
   void named_md(std::string_view name, std::vector<Md> nodes);
 
+  // LARP_JOIN_EDGES (emit::join_edges, the AMD flavor): a block with no phi
+  // and no instruction that only jumps on (the lowering gives every forward
+  // edge into a join a block of its own, for what it computes on that edge,
+  // and most stay empty) is left out: the block before it goes straight on
+  // and the target's phis name that block. A loop whose exits all lead to one
+  // join then has one exit block, as DXC's code has. Not where the block
+  // before already reaches the target (its two sides would be one block with
+  // two values), nor for the entry. Exact: no instruction moves. A block left
+  // out keeps no way in, so write() (blocks reached from the entry) leaves it
+  // out. The AMD line's bitcode.rs (ca64b8f7, ported from cool_fox 1e316adbe).
+  void skip_empty_edges();
+
   // Gives every loop one latch (split_shared_latches, unify_latches) and
   // changes nothing else: no value is rerouted or left undefined.
   // dxil-spirv's structurizer (vkd3d-proton v3.1-83 and later) converts

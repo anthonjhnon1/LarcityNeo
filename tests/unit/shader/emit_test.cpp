@@ -60,6 +60,46 @@ TEST(emit_bitcode_module) {
   CHECK(bc::signed_vbr(std::numeric_limits<i64>::min()) == 1);
 }
 
+// The AMD line's empty_edge_blocks_are_left_out (bitcode.rs, ca64b8f7): b0 branches to j through the
+// empty e1 and to b2, which goes on to j through the empty e2; j branches to k through the empty e3 and to
+// k itself. e1 and e2 are left out (b0 and b2 go straight to j, whose phi then names them); e3 stays, as j
+// reaches k already. Written, it is the module made in that shape to begin with.
+TEST(emit_bitcode_skip_empty_edges) {
+  const auto made = [](bool skipped_already) {
+    bc::Module m;
+    const bc::Ty i32t = m.int_ty(32);
+    const bc::Ty fty = m.func_ty(i32t, {i32t, i32t});
+    const bc::V f = m.function("dx.op.synthetic", fty, bc::Attr::ReadNone, false);
+    m.function("main", m.func_ty(m.void_ty(), {}), std::nullopt, true);
+    const usize b0 = m.new_block(), e1 = m.new_block(), b2 = m.new_block(), e2 = m.new_block();
+    const usize j = m.new_block(), e3 = m.new_block(), k = m.new_block();
+    const bc::V zero = m.i32_const(0), one = m.i32_const(1);
+    const bc::V c = m.cmp(b0, bc::pred::kEq, zero, one);
+    m.terminate(b0, bc::Term::cond_br(c, skipped_already ? j : e1, b2));
+    m.terminate(e1, skipped_already ? bc::Term::ret() : bc::Term::br(j));
+    const bc::V x = m.call(b2, f, {zero, one});
+    m.terminate(b2, bc::Term::br(skipped_already ? j : e2));
+    m.terminate(e2, skipped_already ? bc::Term::ret() : bc::Term::br(j));
+    const bc::V p = m.phi(j, i32t);
+    m.set_phi(p, {{zero, skipped_already ? b0 : e1}, {x, skipped_already ? b2 : e2}});
+    m.terminate(j, bc::Term::cond_br(c, e3, k));
+    m.terminate(e3, bc::Term::br(k));
+    const bc::V q = m.phi(k, i32t);
+    m.set_phi(q, {{p, e3}, {one, j}});
+    m.call(k, f, {q, p});
+    m.terminate(k, bc::Term::ret());
+    if (!skipped_already) m.skip_empty_edges();
+    CHECK(m.term(b0) == std::optional(bc::Term::cond_br(c, j, b2)));
+    CHECK(m.term(b2) == std::optional(bc::Term::br(j)));
+    CHECK(m.term(j) == std::optional(bc::Term::cond_br(c, e3, k)));
+    CHECK(m.term(e3) == std::optional(bc::Term::br(k)));
+    return m.write();
+  };
+  const auto skipped = made(false);
+  REQUIRE(skipped.has_value());
+  CHECK(skipped == made(true));
+}
+
 TEST(emit_bitcode_failures) {
   // A value read before it is made, outside a phi.
   bc::Module m;
