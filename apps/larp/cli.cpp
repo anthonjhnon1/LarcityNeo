@@ -7,8 +7,7 @@ namespace larp::app {
 
 namespace {
 
-constexpr std::array<std::string_view, 5> kRustOnly = {"inspect", "census", "lib-exports", "shader-info",
-                                                       "translate"};
+constexpr std::array<std::string_view, 4> kRustOnly = {"inspect", "census", "lib-exports", "shader-info"};
 
 std::unexpected<std::string> fail(std::string text) { return std::unexpected<std::string>(std::move(text)); }
 
@@ -59,6 +58,45 @@ std::expected<NvProfileArgs, std::string> nv_profile(std::span<const std::string
   return out;
 }
 
+// `larp translate [--validate] [--pipelines] [--list] [--jobs <N>] [PATHS]...`
+std::expected<TranslateArgs, std::string> parse_translate(std::span<const std::string> args) {
+  TranslateArgs out;
+  for (usize i = 0; i < args.size(); ++i) {
+    std::string_view arg = args[i];
+    std::optional<std::string_view> inline_value;
+    if (const usize eq = arg.find('='); arg.starts_with("--") && eq != std::string_view::npos) {
+      inline_value = arg.substr(eq + 1);
+      arg = arg.substr(0, eq);
+    }
+    if (arg == "--validate") {
+      if (inline_value) return fail("error: unexpected value for '--validate'");
+      out.validate = true;
+    } else if (arg == "--pipelines") {
+      if (inline_value) return fail("error: unexpected value for '--pipelines'");
+      out.pipelines = true;
+    } else if (arg == "--list") {
+      if (inline_value) return fail("error: unexpected value for '--list'");
+      out.list = true;
+    } else if (arg == "--jobs" || arg == "-j") {
+      if (!inline_value && i + 1 >= args.size()) {
+        return fail("error: a value is required for '--jobs <JOBS>' but none was supplied");
+      }
+      const std::string_view value = inline_value ? *inline_value : std::string_view(args[++i]);
+      usize n = 0;
+      const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), n);
+      if (ec != std::errc{} || end != value.data() + value.size() || value.empty() || n == 0) {
+        return fail("error: invalid value '" + std::string(value) + "' for '--jobs <JOBS>': must be >= 1");
+      }
+      out.jobs = n;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.paths.emplace_back(arg);
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 std::optional<u64> parse_budget_mb(std::string_view value) noexcept {
@@ -92,6 +130,8 @@ std::string_view usage() noexcept {
          "              --mb <MB>    Set the shader heap to 1024 or 2048 MiB (requires Administrator)\n"
          "              --remove     Remove the \"Larp (shader heap)\" profile (requires Administrator)\n"
          "              --exe <EXE>  Extra executable names to include alongside larp.exe\n"
+         "  translate  Translate shaders found in files or directories and tally outcomes\n"
+         "            larp translate [--validate] [--list] [--jobs <N>] [PATHS]...\n"
          "\n"
          "Options:\n"
          "      --lang <TAG>  Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto)\n"
@@ -138,6 +178,14 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
     if (!parsed) return fail(std::move(parsed.error()));
     cli.command = Command::NvProfile;
     cli.nv_profile = std::move(*parsed);
+    return cli;
+  }
+  if (command == "translate") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_translate(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::Translate;
+    cli.translate = std::move(*parsed);
     return cli;
   }
   for (const std::string_view rust : kRustOnly) {

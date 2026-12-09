@@ -254,8 +254,8 @@ TEST(app_cli) {
   CHECK(parse_of({"config"})->command == Command::Config);
   CHECK(parse_of({"--help"})->command == Command::Help);
   CHECK(parse_of({"-V"})->command == Command::Version);
-  cli = parse_of({"translate", "x"});
-  CHECK(cli.has_value() && cli->command == Command::NotPorted && cli->name == "translate");
+  cli = parse_of({"inspect", "x"});
+  CHECK(cli.has_value() && cli->command == Command::NotPorted && cli->name == "inspect");
 
   CHECK(!parse_of({}).has_value());
   CHECK(!parse_of({"run"}).has_value());
