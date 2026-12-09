@@ -7,8 +7,7 @@ namespace larp::app {
 
 namespace {
 
-constexpr std::array<std::string_view, 5> kRustOnly = {"inspect", "census", "lib-exports", "shader-info",
-                                                       "translate"};
+constexpr std::array<std::string_view, 4> kRustOnly = {"inspect", "census", "lib-exports", "translate"};
 
 std::unexpected<std::string> fail(std::string text) { return std::unexpected<std::string>(std::move(text)); }
 
@@ -59,6 +58,24 @@ std::expected<NvProfileArgs, std::string> nv_profile(std::span<const std::string
   return out;
 }
 
+// `larp shader-info [--verbose] [--disasm] [PATHS]...`
+std::expected<ShaderInfoArgs, std::string> parse_shader_info(std::span<const std::string> args) {
+  ShaderInfoArgs out;
+  for (usize i = 0; i < args.size(); ++i) {
+    const std::string_view arg = args[i];
+    if (arg == "--verbose") {
+      out.verbose = true;
+    } else if (arg == "--disasm") {
+      out.disasm = true;
+    } else if (arg.starts_with("--")) {
+      return fail("error: unexpected argument '" + std::string(arg) + "' found");
+    } else {
+      out.paths.emplace_back(arg);
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 std::optional<u64> parse_budget_mb(std::string_view value) noexcept {
@@ -92,6 +109,8 @@ std::string_view usage() noexcept {
          "              --mb <MB>    Set the shader heap to 1024 or 2048 MiB (requires Administrator)\n"
          "              --remove     Remove the \"Larp (shader heap)\" profile (requires Administrator)\n"
          "              --exe <EXE>  Extra executable names to include alongside larp.exe\n"
+         "  shader-info  Find shader containers in files or directories and report their layout\n"
+         "            larp shader-info [--verbose] [--disasm] [PATHS]...\n"
          "\n"
          "Options:\n"
          "      --lang <TAG>  Display language (e.g. en, de, fr, es, pl, pt-BR, ru, tr, zh-CN, zh-TW, auto)\n"
@@ -138,6 +157,14 @@ std::expected<Cli, std::string> parse(std::span<const std::string> args) {
     if (!parsed) return fail(std::move(parsed.error()));
     cli.command = Command::NvProfile;
     cli.nv_profile = std::move(*parsed);
+    return cli;
+  }
+  if (command == "shader-info") {
+    if (args.size() > 1 && (args[1] == "--help" || args[1] == "-h")) return cli;
+    auto parsed = parse_shader_info(args.subspan(1));
+    if (!parsed) return fail(std::move(parsed.error()));
+    cli.command = Command::ShaderInfo;
+    cli.shader_info = std::move(*parsed);
     return cli;
   }
   for (const std::string_view rust : kRustOnly) {
