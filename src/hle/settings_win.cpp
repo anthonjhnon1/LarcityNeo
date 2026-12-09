@@ -292,6 +292,7 @@ std::optional<std::pair<std::string, double>> env_of(const Setting& s) {
     // The levels down, 0 to 2 (0 or 1 for a switch), or one of the option's
     // own values.
     case Tag::TextureDetail:
+    case Tag::Menyoo:
     case Tag::FirstPerson:
       if (t == "0") value = 0.0;
       else if (t == "1") value = 1.0;
@@ -368,6 +369,7 @@ void ours(const Target& target, std::optional<double> value) {
     case Tag::NvapiCvv:
     case Tag::Language:
     case Tag::Field:
+    case Tag::Menyoo:
     case Tag::OutputSize: break;
     // The title's first-person view, where the program placed its hook.
     case Tag::FirstPerson:

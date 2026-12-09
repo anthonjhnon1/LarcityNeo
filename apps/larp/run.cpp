@@ -31,6 +31,7 @@
 #include "hooks.h"
 #include "imports.h"
 #include "mips.h"
+#include "mods.h"
 #include "prompts.h"
 #include "start.h"
 #include "subrender.h"
@@ -291,6 +292,10 @@ int run(const RunArgs& args) {
   hle::runtime::Title title = hle::runtime::Title::from_manifest(manifest);
   // The layer's own keys of the settings file, before the title starts.
   const Path settings_path = cfg->data_dir / std::format("{:08X}", title.id) / "settings.ini";
+  if (args.execute) {
+    const auto menyoo = hle::settings::layer_value(settings_path, "menyoo");
+    if (menyoo == "on" || menyoo == "1") mods::load_menyoo();
+  }
   {
     const std::optional<std::string> keep = hle::settings::layer_value(settings_path, "keep_graphics_pipelines");
     const wchar_t* const keep_env = _wgetenv(L"LARP_KEEP_GRAPHICS_PIPELINES");

@@ -191,6 +191,7 @@ void DebugWriter::write(const settings::Target& v) {
     case Tag::TextureDetail: raw("TextureDetail"); return;
     case Tag::NvapiCvv: raw("NvapiCvv"); return;
     case Tag::FirstPerson: raw("FirstPerson"); return;
+    case Tag::Menyoo: raw("Menyoo"); return;
     case Tag::Language: raw("Language"); return;
     case Tag::OutputSize:
       raw("OutputSize { width_at: ");

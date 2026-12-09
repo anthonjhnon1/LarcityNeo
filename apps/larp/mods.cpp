@@ -300,6 +300,24 @@ EventLines lines_of(const ModEvent& event) {
   return out;
 }
 
+void load_menyoo() {
+  if (mods_off(view(env(L"LARP_NO_MODS")))) return;
+  const auto exe = exe_path();
+  if (!exe) {
+    log_text(Level::Warn, kModule, "Menyoo: could not resolve executable path");
+    return;
+  }
+  const auto dll = std::filesystem::path(*exe).parent_path().parent_path() /
+                   L"optional-mods" / L"Menyoo" / L"MenyooDX12.dll";
+  const auto loaded = load_library(dll.wstring());
+  if (!loaded) {
+    log_text(Level::Warn, kModule, std::format("Menyoo: LoadLibrary failed error={} path={}",
+                                             loaded.error(), text::lossy(dll.wstring())));
+    return;
+  }
+  log_text(Level::Info, kModule, std::format("Menyoo: DLL loaded path={}", text::lossy(dll.wstring())));
+}
+
 void load_mods(std::span<const std::string_view> hosts) {
   if (mods_off(view(env(L"LARP_NO_MODS")))) return;
   std::vector<std::vector<std::wstring>> found;

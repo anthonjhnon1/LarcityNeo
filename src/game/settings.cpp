@@ -44,12 +44,12 @@ constexpr Choice EXPOSURES[] = {
     c("-0.25", -0.25), c("0.0", 0.0),  c("+0.25", 0.25), c("+0.5", 0.5),    c("+0.75", 0.75),
     c("+1.0", 1.0),   c("+1.5", 1.5),  c("+2.0", 2.0),
 };
+constexpr Choice OFF_ON[] = {c("off", 0.0), c("on", 1.0)};
 constexpr Choice FRAME_RATES[] = {c("30", 30.0), c("40", 40.0), c("60", 60.0)};
 // The frame-rate cap's own choices. The AMD flavor (core/flavor.h) has the AMD line's (settings.rs at
 // 15c6efcd): 120 and 240 too, which its layer's frame clock follows (frame::setting_rate).
 #if defined(LARP_FLAVOR_AMD)
 constexpr Choice FRAME_RATE_CAPS[] = {c("30", 30.0), c("40", 40.0), c("60", 60.0), c("120", 120.0), c("240", 240.0)};
-constexpr Choice OFF_ON[] = {c("off", 0.0), c("on", 1.0)};
 #else
 constexpr auto& FRAME_RATE_CAPS = FRAME_RATES;
 #endif
@@ -308,6 +308,15 @@ constexpr Setting ALL[] = {
         .env = std::string_view("LARP_ANTILAG2"),
     },
 #endif
+    Setting{
+        .key = "menyoo",
+        .page = Page::Picture,
+        .label = "Menyoo trainer",
+        .about = "Load the optional Menyoo trainer at the next start.",
+        .target = Target{.tag = Target::Tag::Menyoo},
+        .choices = OFF_ON,
+        .when = When::start("Menyoo loads once per process"),
+    },
     Setting{
         .key = "texture_detail",
         .page = Page::Picture,

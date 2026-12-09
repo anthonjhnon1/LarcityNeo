@@ -158,6 +158,9 @@ std::string display_text(const Opt& o, Pick pick) {
 // How one of the layer's own options stands: a line for the menu, empty
 // with nothing to say (settings.rs `ours_status`).
 std::string ours_status(const Target& target) {
+  if (target.tag == Tag::Menyoo) {
+    return GetModuleHandleW(L"MenyooDX12.dll") ? "Loaded in this session" : "Inactive in this session";
+  }
   if (target.in_block() || !host().status) return {};
   return host().status(target.tag);
 }
