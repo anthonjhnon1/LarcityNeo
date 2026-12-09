@@ -33,6 +33,7 @@
 #include "larp/core/hash.h"
 #include "larp/hle/modules/dstorage.h"
 #include "larp/hle/modules/xmem.h"
+#include "larp/hle/spatial_fallback.h"
 #include "larp/hle/rainrange.h"
 #include "larp/loader/callhook.h"
 #include "larp/loader/tls.h"
@@ -1072,20 +1073,24 @@ void audio_mix_unlock(std::string_view blake3_hex, uptr base) {
   }
 }
 
-// The Rust detours the title's spatial audio endpoint initializer
+// Detours the title's spatial audio endpoint initializer
 // (`game::hooks::SpatialAudioInit`) to diagnose COM failures on the default
 // endpoint and fall back to a working spatial render endpoint (larp-hle
-// spatial_fallback.rs). That module is not ported: nothing is placed, and
-// `audio_mix_unlock` stays the guard when the title finds no output.
-void spatial_audio_init(std::string_view blake3_hex, uptr /*base*/) {
+// spatial_fallback.h).
+void spatial_audio_init(std::string_view blake3_hex, uptr base) {
   const game::hooks::Hooks* const h = table(blake3_hex);
   if (h == nullptr || !h->spatial_audio_init) {
     say(Level::Debug, "hook: none for this build (spatial audio fallback)");
     return;
   }
-  say(Level::Debug,
-      "hook: spatial audio initializer at title+{:#x} not hooked: the endpoint fallback is not in this build",
-      h->spatial_audio_init->init.rva);
+  const detour::Res<> r = hle::spatial_fallback::install(base, *h->spatial_audio_init);
+  if (r) {
+    say(Level::Debug, "hook: spatial audio initializer at title+{:#x} hooked for COM diagnostics and endpoint fallback",
+        h->spatial_audio_init->init.rva);
+  } else {
+    say(Level::Warn, "hook: spatial audio initializer at title+{:#x} not hooked: {}", h->spatial_audio_init->init.rva,
+        why(r.error()));
+  }
 }
 
 // Gives the title's write-combined heap and its alias pool room past the
