@@ -178,7 +178,8 @@ target_sources(larp_gpu PRIVATE src/gpu/shader_cache.cpp
   $<$<PLATFORM_ID:Windows>:src/gpu/pipeline_manifest_win.cpp>)
 target_link_libraries(larp_gpu PUBLIC larp_shader larp_pipeline)
 # The leaves the release added and what is ported after them (design/PROGRESS.md rows 17t on).
-target_sources(larp_gpu PRIVATE src/gpu/output_mode.cpp src/gpu/dof.cpp src/gpu/submitzones.cpp
+target_sources(larp_gpu PRIVATE src/gpu/output_mode.cpp src/gpu/dof.cpp src/gpu/submitzones.cpp src/gpu/tablefill.cpp
+  $<$<PLATFORM_ID:Windows>:src/gpu/tablefill_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/hdr_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/hud_layout_win.cpp>
   $<$<PLATFORM_ID:Windows>:src/gpu/tdr_win.cpp>
@@ -524,6 +525,8 @@ if(LARP_TESTS)
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardmem_test.cpp)
   # larp-gpu: draw.rs.
   target_sources(larp_unit PRIVATE tests/unit/gpu/draw_test.cpp tests/unit/gpu/draw_copies_test.cpp tests/unit/gpu/draw_set_test.cpp tests/unit/gpu/draw_prep_test.cpp tests/unit/gpu/draw_ready_test.cpp tests/unit/gpu/draw_lists_test.cpp tests/unit/gpu/draw_tables_test.cpp tests/unit/gpu/draw_entries_test.cpp tests/unit/gpu/draw_heap_test.cpp tests/unit/gpu/draw_roots_test.cpp tests/unit/gpu/draw_bind_test.cpp tests/unit/gpu/draw_dispatch_test.cpp)
+  # tablefill.rs: descriptor tables as the title's fills and table objects describe them.
+  target_sources(larp_unit PRIVATE $<$<PLATFORM_ID:Windows>:tests/unit/gpu/tablefill_test.cpp>)
   # larp-gpu: the frame-presentation modules.
   target_sources(larp_unit PRIVATE tests/unit/gpu/mfg_test.cpp
     tests/unit/gpu/framewaits_test.cpp tests/unit/gpu/planes_test.cpp
