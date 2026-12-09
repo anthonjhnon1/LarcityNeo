@@ -21,9 +21,10 @@
 //   air that declared them (`Flights`);
 // - the pool of snapshot memory kept for reuse (`pooled`, `give_back`).
 //
-// The copies themselves (`Shadow`, the table by address, `find`, `found`,
-// the windows, the copies in the card's memory, the wide workers, the owned
-// uploads) wait for host.rs, bufobj.rs, regions.rs, heapfeed.rs, watch.rs and
+// The table of title buffers is in `gpu/shadow_table.h`, the wide workers,
+// the snapshots and the search for shader writes in `gpu/shadow_back.h`. The
+// copies themselves (`Shadow`, `find`, `found`, the windows, the copies in
+// the card's memory, the owned uploads) wait for host.rs, watch.rs and
 // staging.rs.
 #pragma once
 

@@ -28,6 +28,7 @@
 #include "larp/gpu/output_mode.h"
 #include "larp/gpu/mips.h"
 #include "larp/gpu/shadow.h"
+#include "larp/gpu/shadow_back.h"
 #include "larp/gpu/shadow_table.h"
 #include "larp/gpu/ownedslab.h"
 #include "larp/gpu/regions.h"
@@ -1575,6 +1576,107 @@ int gpu_shadow_table_cases(u64 n) {
   return 0;
 }
 
+// `refdiff gpu-shadow-back <n>` (refdiff-rs gpu_shadow_back.rs): the search for
+// shader writes on the CPU: the snapshots' jobs, the compare's cuts and the
+// pieces it finds, the merge of a piece.
+int gpu_shadow_back_cases(u64 n) {
+  namespace sh = gpu::shadow;
+  Mix m{3106};
+  const auto pick = [&m](u64 below) { return m.next() % below; };
+  for (u64 c = 0; c < n; ++c) {
+    std::printf("%llu", ull(c));
+
+    // copy_jobs: the groups of copies.
+    std::vector<sh::Copy> copies;
+    for (u64 k = 1 + pick(6); k > 0; --k) {
+      const usize len = static_cast<usize>(pick(4) == 0 ? pick(3 * sh::kWideJob) : pick(200'000));
+      const usize src = static_cast<usize>(m.next() >> 20);
+      const usize dst = static_cast<usize>(m.next() >> 20);
+      copies.push_back(sh::Copy{src, dst, len});
+    }
+    std::printf(" c");
+    for (const auto& group : sh::copy_groups(copies)) {
+      std::printf(" [");
+      for (const sh::Copy& g : group) std::printf(" %llx>%llx+%llx", ull(g.src), ull(g.dst), ull(g.len));
+      std::printf(" ]");
+    }
+
+    // find_pieces: the cuts of the scans into jobs.
+    std::vector<sh::Scan> scans;
+    for (u64 k = 1 + pick(5); k > 0; --k) {
+      const usize start = static_cast<usize>(pick(u64{1} << 24));
+      const usize len = static_cast<usize>(1 + pick(u64{5} << 20));
+      const usize from = static_cast<usize>(pick(len));
+      const usize to = from + 1 + static_cast<usize>(pick(len - from));
+      scans.push_back(pick(8) == 0 ? sh::Scan{} : sh::Scan{0, 0, start, from, to});
+    }
+    std::printf(" | j");
+    for (const auto& job : sh::find_cuts(scans)) {
+      std::printf(" [");
+      for (const auto& [which, from, to] : job) std::printf(" %llu:%llx-%llx", ull(which), ull(from), ull(to));
+      std::printf(" ]");
+    }
+
+    // find_pieces on bytes: a copy, its snapshot with the card's writes.
+    {
+      const usize len = static_cast<usize>(1 + pick(300'000));
+      std::vector<u8> data(len);
+      for (u8& b : data) b = static_cast<u8>(m.next());
+      std::vector<u8> before = data;
+      for (u64 w = pick(6); w > 0; --w) {
+        const usize at = static_cast<usize>(pick(len));
+        before[at] ^= static_cast<u8>(1 + pick(255));
+      }
+      const usize start = static_cast<usize>(pick(u64{1} << 20));
+      const usize from = static_cast<usize>(pick(len));
+      const usize to = from + 1 + static_cast<usize>(pick(len - from));
+      const sh::Scan scan{reinterpret_cast<usize>(data.data()), reinterpret_cast<usize>(before.data()), start, from,
+                          to};
+      std::printf(" | p");
+      for (const auto& [at, bytes] : sh::find_pieces({&scan, 1})[0]) std::printf(" %llx+%llx", ull(at), ull(bytes));
+    }
+
+    // back_piece: bytes of a small alphabet, so that the card, the title
+    // and the snapshot agree here and there.
+    {
+      const usize len = static_cast<usize>(1 + pick(64));
+      std::vector<u8> old(len), host, mem;
+      for (u8& b : old) b = static_cast<u8>(pick(4));
+      host = old;
+      mem = old;
+      for (u64 w = pick(8); w > 0; --w) {
+        const usize at = static_cast<usize>(pick(len));
+        host[at] = static_cast<u8>(pick(4));
+      }
+      for (u64 w = pick(8); w > 0; --w) {
+        const usize at = static_cast<usize>(pick(len));
+        mem[at] = static_cast<u8>(pick(4));
+      }
+      const bool there = pick(10) != 0;
+      std::vector<u8> title;
+      std::vector<sh::Range> runs;
+      const auto first = sh::back_piece(host, old, title, runs, [&](usize at, std::span<u8> into) {
+        if (!there) return false;
+        std::memcpy(into.data(), mem.data() + at, into.size());
+        return true;
+      });
+      std::printf(" | b");
+      if (first) {
+        std::printf(" %llu t", ull(*first));
+        for (const u8 b : title) std::printf("%u", b);
+        std::printf(" r");
+        for (const auto& [a, k] : runs) std::printf(" %llu+%llu", ull(a), ull(k));
+      } else {
+        std::printf(" -");
+      }
+      std::printf(" h");
+      for (const u8 b : host) std::printf("%u", b);
+    }
+    std::printf("\n");
+  }
+  return 0;
+}
+
 }  // namespace
 
 // The modes of this file; -1 where `argv[1]` is none of them.
@@ -1595,5 +1697,7 @@ int gpu_run(int argc, char** argv) {
   if (argc >= 3 && std::strcmp(argv[1], "gpu-shadow-table") == 0)
     return gpu_shadow_table_cases(std::strtoull(argv[2], nullptr, 10));
   if (argc >= 3 && std::strcmp(argv[1], "gpu-regions") == 0) return gpu_regions_cases(std::strtoull(argv[2], nullptr, 10));
+  if (argc >= 3 && std::strcmp(argv[1], "gpu-shadow-back") == 0)
+    return gpu_shadow_back_cases(std::strtoull(argv[2], nullptr, 10));
   return -1;
 }

@@ -185,7 +185,7 @@ target_sources(larp_gpu PRIVATE src/gpu/output_mode.cpp src/gpu/dof.cpp src/gpu/
   $<$<PLATFORM_ID:Windows>:src/gpu/texevents_objects_win.cpp>
   src/gpu/shadow.cpp
   $<$<PLATFORM_ID:Windows>:src/gpu/mips_win.cpp>
-  src/gpu/regions.cpp src/gpu/bufobj.cpp src/gpu/shadow_table.cpp)
+  src/gpu/regions.cpp src/gpu/bufobj.cpp src/gpu/shadow_table.cpp src/gpu/shadow_back.cpp)
 
 # larp-gpu's memory-management cluster (design/PROGRESS.md rows 17zc on): hostmem.rs, cardmem.rs and texheap.rs.
 target_sources(larp_gpu PRIVATE $<$<PLATFORM_ID:Windows>:src/gpu/hostmem_win.cpp>
@@ -484,7 +484,7 @@ if(LARP_TESTS)
     tests/unit/gpu/descriptor_stage_test.cpp tests/unit/gpu/texevents_test.cpp
     tests/unit/gpu/texevents_registry_test.cpp tests/unit/gpu/shadow_test.cpp
     tests/unit/gpu/mips_test.cpp tests/unit/gpu/regions_test.cpp
-    tests/unit/gpu/bufobj_test.cpp tests/unit/gpu/shadow_table_test.cpp)
+    tests/unit/gpu/bufobj_test.cpp tests/unit/gpu/shadow_table_test.cpp tests/unit/gpu/shadow_back_test.cpp)
   # larp-gpu's memory-management cluster.
   target_sources(larp_unit PRIVATE tests/unit/gpu/cardmem_test.cpp)
   # larp-gpu: the frame-presentation modules.
@@ -769,6 +769,12 @@ if(LARP_TESTS)
   add_test(NAME refdiff_gpu_shadow_table COMMAND ${CMAKE_COMMAND}
     -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-shadow-table -DARGS=2000
     -DOUT=${PROJECT_BINARY_DIR}/gpu_shadow_table_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_shadow_table_golden.txt
+    -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
+  # shadow.rs's search for shader writes on the CPU (the snapshots' jobs, the compare's cuts and pieces, the
+  # merge of a piece) vs the Rust: 2,000 cases.
+  add_test(NAME refdiff_gpu_shadow_back COMMAND ${CMAKE_COMMAND}
+    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-shadow-back -DARGS=2000
+    -DOUT=${PROJECT_BINARY_DIR}/gpu_shadow_back_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_shadow_back_golden.txt
     -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
   # larp-gpu's memory-management cluster (tools/refdiff_gpu_mem.cpp), 2,000 of 30,000 cases each.
   target_sources(refdiff PRIVATE tools/refdiff_gpu_mem.cpp)
