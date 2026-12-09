@@ -11,6 +11,10 @@ common/0004-no-build-folder.patch
 # Merged upstream after the pin; Cache: FULL (every shader is translated once more).
 upstream/0101-ssr-reciprocal-3251.patch
 
+# Open upstream & Neo copy/upload optimizations.
+upstream-open/0206-heap-coalesce-936.patch
+common/0007-shadow-copy-submission-filter.patch
+
 # Neo own (Test 3.1): the blob writer and the warm manifest.
 common/0005-blob-writer-keeps-up.patch
 common/0006-manifest-runtime-vars.patch

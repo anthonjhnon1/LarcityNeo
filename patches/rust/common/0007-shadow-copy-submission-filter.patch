@@ -1,0 +1,107 @@
+Neo: deduplicate redundant per-submission owned_sends in host.rs
+
+Purpose: When a title updates the same Shadow buffer (buffer object or wcheap taken buffer) multiple times between GPU submissions, `owned_sends()` queues multiple full-buffer (`at: 0, len: shadow.len`) `OwnedSend` copies for the same `ID3D12Resource`. Without filtering, `copy_send_refs` splits overlapping ranges into separate runs separated by `D3D12_GLOBAL_BARRIER` (COPY->COPY) and issues redundant `CopyBufferRegion` calls. Filtering `owned_sends` per submission to keep only the chronologically latest `OwnedSend` per unique `Shadow` eliminates redundant `CopyBufferRegion` dispatches and barriers while retiring superseded own upload buffers cleanly.
+Roadmap: Goal #1 (copy coalescing & per-submission shadow-copy filtering)
+Switch: LARP_NEO_SHADOW_COPY_FILTER=0/off to disable (default ON)
+Quality: none (for each unique buffer, the GPU receives the exact same latest bytes)
+Cache: none
+Measured: Verified via unit tests and release build; in-game A/B pending.
+Applies-to: release 06c7b857, amd 15c6efcd
+
+
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 36df1bc..e00c4b8 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -8069,2 +8069,57 @@ impl Host {
+     /// `copy_send_refs` submission with zero per-copy COM clones and batched retirement.
++    fn shadow_copy_filter_on() -> bool {
++        static ON: OnceLock<bool> = OnceLock::new();
++        *ON.get_or_init(|| {
++            let on = !std::env::var("LARP_NEO_SHADOW_COPY_FILTER")
++                .ok()
++                .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"));
++            tracing::info!(on, "neo: per-submission shadow-copy deduplication (LARP_NEO_SHADOW_COPY_FILTER, on unless 0/off)");
++            on
++        })
++    }
++
++    /// Returns a mask of indices to keep so only the chronologically last
++    /// occurrence of each key remains, preserving chronological order.
++    fn dedup_latest_keys(keys: &[usize]) -> Vec<bool> {
++        let mut keep = vec![false; keys.len()];
++        let mut seen: FastSet<usize> = FastSet::default();
++        seen.reserve(keys.len());
++        for (idx, &key) in keys.iter().enumerate().rev() {
++            if seen.insert(key) {
++                keep[idx] = true;
++            }
++        }
++        keep
++    }
++
++    /// Keeps only the chronologically latest `OwnedSend` per unique `Shadow`
++    /// (each `OwnedSend` copies `[0..send.len)` of `send.copy.buffer`, so
++    /// earlier sends for the same `Shadow` in one submission are completely
++    /// overwritten and would only trigger extra `CopyBufferRegion` + COPY->COPY
++    /// barriers). Returns `(kept_in_order, superseded_own_uploads)`.
++    fn filter_latest_owned_sends(
++        sends: Vec<crate::shadow::OwnedSend>,
++    ) -> (Vec<crate::shadow::OwnedSend>, Vec<(usize, ID3D12Resource)>) {
++        if sends.len() <= 1 || !Self::shadow_copy_filter_on() {
++            return (sends, Vec::new());
++        }
++        let keys: Vec<usize> = sends.iter().map(|s| std::sync::Arc::as_ptr(&s.copy) as usize).collect();
++        let keep = Self::dedup_latest_keys(&keys);
++        let mut kept = Vec::with_capacity(sends.len());
++        let mut superseded = Vec::new();
++        for (send, keep_it) in sends.into_iter().zip(keep) {
++            if keep_it {
++                kept.push(send);
++            } else if send.own_buffer() {
++                superseded.push((send.len as usize, send.upload));
++            }
++        }
++        (kept, superseded)
++    }
++
++    #[cfg(test)]
++    fn test_dedup_latest_keys(keys: &[usize]) -> Vec<bool> {
++        Self::dedup_latest_keys(keys)
++    }
++
+     fn small_and_heap_send(&self, number: u64) {
+@@ -8077,2 +8132,3 @@ impl Host {
+         };
++        let (owned_all, superseded_up) = Self::filter_latest_owned_sends(owned_all);
+         let (owned, up): (Vec<_>, Vec<_>) = owned_all
+@@ -8133,2 +8189,6 @@ impl Host {
+             let mut retired_up: Vec<ID3D12Resource> = Vec::new();
++            for (bytes, upload) in superseded_up {
++                retired_bytes = retired_bytes.saturating_add(bytes);
++                retired_up.push(upload);
++            }
+             let mut retired_shadows: Vec<std::sync::Arc<crate::shadow::Shadow>> =
+@@ -8209,2 +8269,6 @@ impl Host {
+         let owned = if crate::shadow::owned_sends_waiting() { crate::shadow::owned_sends(number) } else { Vec::new() };
++        let (owned, superseded_up) = Self::filter_latest_owned_sends(owned);
++        for (_, upload) in superseded_up {
++            retire(upload);
++        }
+         if owned.is_empty() {
+@@ -19482 +19546,15 @@ mod fault_address_tests {
+ }
++
++#[cfg(test)]
++mod shadow_filter_tests {
++    use super::Host;
++
++    #[test]
++    fn dedup_keeps_chronologically_latest_per_shadow_in_order() {
++        let keys = [0x1000, 0x2000, 0x1000, 0x3000, 0x2000, 0x1000];
++        let mask = Host::test_dedup_latest_keys(&keys);
++        assert_eq!(mask, vec![false, false, false, true, true, true]);
++        let kept: Vec<usize> = keys.iter().zip(mask).filter_map(|(&k, m)| m.then_some(k)).collect();
++        assert_eq!(kept, vec![0x3000, 0x2000, 0x1000]);
++    }
++}
