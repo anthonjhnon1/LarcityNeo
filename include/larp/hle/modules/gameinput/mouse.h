@@ -226,6 +226,20 @@ inline constexpr float DRAG_REST = 0.02f;
 std::optional<std::pair<float, float>> advance_drag(std::optional<std::pair<float, float>>& slot, bool held, float dx,
                                                     float dy, float range, bool invert_y) noexcept;
 
+/// Where the puzzle drag has put each stick (raw, before the dead-zone
+/// clear), and whether the right drag is the one pressed last.
+struct DragSticks {
+  std::optional<std::pair<float, float>> left;
+  std::optional<std::pair<float, float>> right;
+  bool right_newest = false;
+};
+/// Advances both drags. With both held, the mouse moves only the one pressed
+/// last and the other stays where it was left, so a two-stick puzzle
+/// (hotwiring: each stick held at its own spot) can be set one stick at a
+/// time (upstream 25c1c2fa, #1168).
+std::pair<std::optional<std::pair<float, float>>, std::optional<std::pair<float, float>>> advance_drags(
+    DragSticks& d, bool left_held, bool right_held, float dx, float dy, float range, bool invert_y) noexcept;
+
 /// eval_buttons in the pilot's seat: keys bound to flying do that only.
 [[nodiscard]] u32 eval_flight_buttons(const Bindings& cfg, std::span<const KeyState> keys, u32 mb,
                                       bool direct_active);

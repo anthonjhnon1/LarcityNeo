@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -152,12 +153,8 @@ std::atomic<bool> g_flight_mouse{false};
 /// F5: on-foot bindings in a vehicle's seat too.
 std::atomic<bool> g_force_on_foot{false};
 
-struct DragSticks {
-  std::optional<std::pair<float, float>> left;
-  std::optional<std::pair<float, float>> right;
-};
 std::mutex g_drag_mutex;
-DragSticks g_drag;
+detail::DragSticks g_drag;
 
 std::mutex g_look_mutex;
 detail::LookFilter g_look_filter;
@@ -786,6 +783,18 @@ std::optional<std::pair<float, float>> advance_drag(std::optional<std::pair<floa
   return drag_output(pos);
 }
 
+std::pair<std::optional<std::pair<float, float>>, std::optional<std::pair<float, float>>> advance_drags(
+    DragSticks& d, bool left_held, bool right_held, float dx, float dy, float range, bool invert_y) noexcept {
+  if (right_held && !d.right) d.right_newest = true;
+  if (left_held && !d.left) d.right_newest = false;
+  const bool both = left_held && right_held;
+  const bool left_moves = !both || !d.right_newest;
+  const bool right_moves = !both || d.right_newest;
+  auto left = advance_drag(d.left, left_held, left_moves ? dx : 0.0f, left_moves ? dy : 0.0f, range, invert_y);
+  auto right = advance_drag(d.right, right_held, right_moves ? dx : 0.0f, right_moves ? dy : 0.0f, range, invert_y);
+  return {left, right};
+}
+
 u32 eval_flight_buttons(const Bindings& cfg, std::span<const KeyState> keys, u32 mb, bool direct_active) {
   Bindings rest = cfg;
   std::erase_if(rest.buttons, [&](const std::pair<u8, u32>& b) { return cfg.flight.claims(b.first); });
@@ -879,7 +888,7 @@ void reset_for_test(const controls::Controls& controls) {
   g_force_on_foot.store(false);
   {
     const std::lock_guard lock(g_drag_mutex);
-    g_drag = DragSticks{};
+    g_drag = detail::DragSticks{};
   }
   {
     const std::lock_guard lock(g_look_mutex);
@@ -1315,8 +1324,7 @@ PadState mnk_pad(std::span<const KeyState> keys) {
   {
     const std::lock_guard lock(g_drag_mutex);
     const float range = drag_range();
-    left_drag = advance_drag(g_drag.left, left_drag_held, dx, dy, range, invert_y);
-    right_drag = advance_drag(g_drag.right, right_drag_held, dx, dy, range, invert_y);
+    std::tie(left_drag, right_drag) = advance_drags(g_drag, left_drag_held, right_drag_held, dx, dy, range, invert_y);
   }
   const auto smooth = [&] {
     const std::lock_guard lock(g_look_mutex);

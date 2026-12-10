@@ -779,6 +779,20 @@ TEST(mouse_puzzle_drag) {
   CHECK(!slot.has_value());
   CHECK((md::advance_drag(slot, true, 0.0f, 0.0f, 400.0f, false) == std::optional(S{0.0f, 0.0f})));
 
+  // Upstream 25c1c2fa: with_both_drags_held_the_mouse_moves_only_the_one_pressed_last
+  md::DragSticks drags;
+  auto [l1, r1] = md::advance_drags(drags, true, false, 400.0f, 0.0f, 400.0f, false);
+  CHECK(l1.has_value() && close_to(l1->first, 1.0f) && !r1.has_value());
+  auto [l2, r2] = md::advance_drags(drags, true, true, -400.0f, 0.0f, 400.0f, false);
+  CHECK(l2.has_value() && close_to(l2->first, 1.0f));  // the left stick stays right
+  CHECK(r2.has_value() && close_to(r2->first, -1.0f));  // the right stick goes left
+  auto [l3, r3] = md::advance_drags(drags, true, true, 0.0f, -400.0f, 400.0f, false);
+  CHECK(l3.has_value() && close_to(l3->first, 1.0f));
+  CHECK(r3.has_value() && r3->second > 0.5f);  // the newest drag keeps the mouse
+  auto [l4, r4] = md::advance_drags(drags, true, false, 0.0f, 400.0f, 400.0f, false);
+  CHECK(!r4.has_value());
+  CHECK(l4.has_value() && l4->second < -0.5f);  // alone again, the left drag takes the mouse back
+
   // Classic: the side buttons are the drag's; Modern: LB and RB.
   const mouse::Bindings classic = classic_bindings();
   CHECK(buttons_of(classic, {}, BUTTON_X1, false, false, true) == 0);
