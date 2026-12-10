@@ -282,10 +282,12 @@ controls::Controls read_controls() {
       if (!what.empty()) what += "; ";
       what += name;
     }
-    log_text(Level::Warn, kModule,
-             std::format("controls.ini: read but without effect in this build (the seat and weapon reads of the "
-                         "released build are not ported): {}",
-                         what));
+    // Without a file these are the built-in defaults' (keyboard driving is the
+    // Classic profile's), not something the player asked for (#75).
+    log_text(found ? Level::Warn : Level::Info, kModule,
+             std::format("{}: without effect in this build (the seat and weapon reads of the released build are "
+                         "not ported): {}",
+                         found ? "controls.ini, read" : "the default controls", what));
   }
   log_text(Level::Info, kModule,
            std::format("mouse & keyboard config ready sensitivity={} invert_y={} wheel_invert={} binds={} "
