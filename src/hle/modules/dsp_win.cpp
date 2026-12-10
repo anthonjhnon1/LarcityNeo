@@ -278,7 +278,12 @@ void ConvolutionState::process(std::span<const float> input, std::span<float> ou
   LARP_ASSERT(input.size() >= kBlockSize && output.size() >= kBlockSize);
   const fft::FftPlan& plan = fft::fft_plan();
   Spectrum& buf = *fft_buf_;
-  fft::pack_zero_padded_input(input.first<kBlockSize>(), buf, plan);
+  // A sample that is not finite is silence: once in the spectra ring it
+  // would turn every output sample to NaN for as many blocks as the
+  // response has partitions (upstream #5132).
+  std::array<float, kBlockSize> clean;
+  for (usize i = 0; i < kBlockSize; ++i) clean[i] = std::isfinite(input[i]) ? input[i] : 0.0f;
+  fft::pack_zero_padded_input(std::span<const float, kBlockSize>(clean), buf, plan);
   fft::fft1024(buf, plan, false, true);
   fft::r2c_unpack(buf, ring_[ring_head_], plan);
 

@@ -1574,3 +1574,32 @@ TEST(dsp_worker_bounds_a_burst_and_writes_nothing_after_deactivation) {
   CHECK(dsp::XDspDeactivate(stream) == 0);
   CHECK(dsp::XDspDisconnect(connection) == 0);
 }
+
+// convolution.rs `non_finite_input_is_silence` (upstream #5132): a NaN or an
+// infinity in the input is silence, not NaN in every later output sample.
+TEST(dsp_convolver_non_finite_input_is_silence) {
+  // Two partitions of the delay response: a NaN in the ring would reach the
+  // next block's output through the second one too.
+  std::vector<float> ir(2 * kN, 0.0f);
+  for (usize b = 0; b < kBlock; ++b) ir[2 * b] = (b % 2 == 0) ? 1.0f : -1.0f;
+  auto c = dsp::convolution::ConvolutionState::from_desc(conv_desc(ir));
+  REQUIRE(c.has_value());
+  std::vector<float> in(kBlock, 0.0f);
+  in[5] = 1.0f;
+  in[6] = std::numeric_limits<float>::quiet_NaN();
+  in[7] = std::numeric_limits<float>::infinity();
+  in[8] = -std::numeric_limits<float>::infinity();
+  std::vector<float> out(kBlock, 9.0f);
+  c->process(in, out, {1.0f, 1.0f});
+  bool finite = true;
+  for (const float x : out) finite = finite && std::isfinite(x);
+  CHECK(finite);
+  CHECK(std::abs(out[5] - 2.0f) < 1e-3f);
+  CHECK(std::abs(out[6]) < 1e-3f && std::abs(out[7]) < 1e-3f && std::abs(out[8]) < 1e-3f);
+  const std::vector<float> quiet(kBlock, 0.0f);
+  for (int block = 0; block < 2; ++block) {
+    c->process(quiet, out, {1.0f, 1.0f});
+    for (const float x : out) finite = finite && std::isfinite(x);
+  }
+  CHECK(finite);
+}
