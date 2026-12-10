@@ -840,8 +840,9 @@ void applying(u8* block) {
     const std::optional<double> was = get(block, o.def->target);
     if (!was) continue;
     const std::optional<double> v = o.written();
-    // The cap the block takes (the AMD flavor's layer, settings.rs of the AMD line): the frame clock
-    // follows it, as 120 and 240 need a faster clock than the 60 Hz the title asks for.
+    // The cap the block takes: the frame clock follows it, as 120 and 240 need a faster clock than the
+    // 60 Hz the title asks for, and after a live change in F10 the title goes on asking for the interval
+    // it had (upstream #3556; the AMD line's settings.rs, the release's upstream/0137).
     if (g_layer.frame_setting_rate && o.def->key == std::string_view("frame_rate"))
       g_layer.frame_setting_rate(as_u32(v.value_or(*was)));
     if (!v) {

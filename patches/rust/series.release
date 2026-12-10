@@ -73,6 +73,8 @@ upstream/0134-fg-4x-title-deadline-2577.patch
 upstream/0135-indirect-split-four-716.patch
 # #3541 (Cache: none): an NVIDIA card DXVK reports with AMD's vendor id is not AMD.
 upstream/0136-dxvk-nvidia-not-amd-3541.patch
+# #3556 / #3563 (Cache: none): the frame clock paces by the title's cap after a live change.
+upstream/0137-frame-cap-live-change-3556.patch
 
 # Open (not merged) upstream changes, each OFF behind a switch until it is gated here. Only those whose
 # code is exactly the release's while the switch is off; the others are in series.release-open-extra.

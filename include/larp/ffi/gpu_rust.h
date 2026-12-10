@@ -173,6 +173,10 @@ void larp_rs_cardmem_ask_texture_drop(uint32_t levels);
  * +2). The released layer's: with the pinned source it does nothing, and the
  * program does not put it into the settings' table (apps/larp/imports.cpp). */
 void larp_rs_exposure_ask(double ev);
+/* The frame-rate cap the title's settings block takes (frame_rate), which the frame clock paces by:
+ * frame::setting_rate on the AMD line, frame::set_cap on the release's (upstream/0137); nothing with
+ * the pinned source. */
+void larp_rs_frame_setting_rate(uint32_t rate);
 /* reflex::set: 0 off, 1 on, 2 boost. */
 void larp_rs_reflex_set(uint8_t mode);
 /* A setting's status line: which 0 Reflex, 1 the upscaler, 2 frame

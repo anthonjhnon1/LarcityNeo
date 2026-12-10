@@ -65,3 +65,4 @@ upstream/0133-commit-guard-resumes-2469.patch
 upstream/0135-indirect-split-four-716.patch
 # #3541 (Cache: none): an NVIDIA card DXVK reports with AMD's vendor id is not AMD.
 upstream/0136-dxvk-nvidia-not-amd-3541.patch
+# #3556 (0137) is not on this line: its frame.rs has frame::setting_rate for this.

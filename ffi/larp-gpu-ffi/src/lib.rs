@@ -659,6 +659,20 @@ pub extern "C" fn larp_rs_exposure_ask(ev: f64) {
     let _ = ev;
 }
 
+/// `frame::set_cap` (upstream/0137, #3556): the frame-rate cap the title's
+/// settings block takes (`frame_rate`), which the frame clock paces by, as the
+/// title goes on asking for the interval it had after a live change. The AMD
+/// line has its own (`frame::setting_rate`, src/amd.rs); with the pinned source
+/// this does nothing.
+#[cfg(not(feature = "amd-src"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn larp_rs_frame_setting_rate(rate: u32) {
+    #[cfg(feature = "release-src")]
+    larp_gpu::frame::set_cap(rate);
+    #[cfg(not(feature = "release-src"))]
+    let _ = rate;
+}
+
 /// `reflex::set`: 0 off, 1 on, 2 boost.
 #[unsafe(no_mangle)]
 pub extern "C" fn larp_rs_reflex_set(mode: u8) {

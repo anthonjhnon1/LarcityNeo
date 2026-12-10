@@ -22,8 +22,6 @@ void larp_rs_antilag_set(bool on);
 void larp_rs_antilag_tick_start(void);
 /* antilag::status: the option's status line, written as larp_rs_status writes one. */
 size_t larp_rs_antilag_status(uint8_t* buf, size_t cap);
-/* frame::setting_rate: the frame-rate cap the title's settings block takes. */
-void larp_rs_frame_setting_rate(uint32_t rate);
 
 #ifdef __cplusplus
 }

@@ -140,8 +140,8 @@ void install_runtime() {
       .reflex_set = &larp_rs_reflex_set,
 #if defined(LARP_FLAVOR_AMD)
       .antilag_set = &larp_rs_antilag_set,
-      .frame_setting_rate = &larp_rs_frame_setting_rate,
 #endif
+      .frame_setting_rate = &larp_rs_frame_setting_rate,
       .dlssfg_ask = &larp_rs_dlssfg_ask,
       .dlss_ask_upscaler = &larp_rs_dlss_ask_upscaler,
       .dlss_ask_scale = &larp_rs_dlss_ask_scale,

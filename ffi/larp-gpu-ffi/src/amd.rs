@@ -5,7 +5,8 @@
 //! so older than the release the other wrappers follow.
 //!
 //! - Exports of its own, declared in `include/larp/ffi/gpu_rust_amd.h`:
-//!   Anti-Lag 2 (`antilag`) and the frame clock's cap (`frame::setting_rate`).
+//!   Anti-Lag 2 (`antilag`), and its own form of the frame clock's cap
+//!   (`frame::setting_rate`; the other sources' is in lib.rs).
 //! - The layer's own window. The release's window procedure asks a handler
 //!   first (`on_presenter_message`); the AMD line's has no such handler: it
 //!   knows Alt+Enter and nothing else. [`window_class`] gives the window the
