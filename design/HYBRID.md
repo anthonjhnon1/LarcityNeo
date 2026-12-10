@@ -421,6 +421,7 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0128-streamed-windows-seqlock-5538` | #5538, `fcf0591e` | the streamed windows' three fields were separate relaxed atomics, so a reader could combine two windows' fields mid-update; they are now one seqlocked slot. In both series | none |
 | `0129-stated-layouts-saturate-5557` | #5557, `c9aa30a6` | a texture's per-subresource layouts were sized and ranged in wrapping u32 (a barrier's count of `u32::MAX` is "all remaining"), so large shapes or such ranges set the wrong subresources; bounds now saturate. In both series | none |
 | `0130-tablefill-writes-bounds-order-5556` | #5556, `bf9ae05f` | persistent descriptor table write counts: zero-length writes moved them, bounds wrapped near the top of the address space, and Relaxed counts did not order the descriptors before them; fixed. In both series | none |
+| `0131-carded-before-published-5561` | #5561, `1af474ed` | a shadow copy with a card-side copy joined the dirty-range sweep's list only after it was published, so a title write in between never reached the card; it is now registered first. In both series | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again
