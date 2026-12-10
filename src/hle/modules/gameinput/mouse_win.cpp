@@ -105,7 +105,47 @@ constexpr u64 sat_sub(u64 a, u64 b) noexcept { return a > b ? a - b : 0; }
 std::atomic<i32> g_raw_dx{0};
 std::atomic<i32> g_raw_dy{0};
 std::atomic<i32> g_wheel_accum{0};
+// The mouse buttons from the window's messages. The bits under
+// kPressedShift are the buttons held now; the same bits above it are the
+// buttons that went down since the last poll, so a click whose up message
+// came before the poll (the window's messages handled in a burst after a
+// stall) still shows down to it once. One word, so a down message and a poll
+// can't interleave (upstream 7b047157, 0d490f4b).
 std::atomic<u32> g_mouse_buttons{0};
+constexpr u32 kPressedShift = 16;
+constexpr u32 kHeld = (1u << kPressedShift) - 1;
+// The poll after a wheel notch's press shows none (wheel_press).
+std::atomic<bool> g_wheel_gap{false};
+// Wheel notches kept for later presses: a quick spin's, not a long scroll's.
+constexpr i32 kWheelBacklog = 8;
+
+// The mouse buttons a poll sees: held now, or pressed since the last poll.
+// Reading them and taking the presses is one step, so a press the poll sees
+// held is taken with it and can't show again after its up.
+u32 polled_mouse_buttons(bool captured) noexcept {
+  const u32 state = g_mouse_buttons.fetch_and(kHeld, std::memory_order_relaxed);
+  return captured ? (state | (state >> kPressedShift)) & kHeld : 0;
+}
+
+// One wheel notch (WHEEL_DELTA, 120) a press, and a poll with none between
+// two, so quick notches stay presses of their own (taps keeps them for the
+// title) instead of merging into one long press. At most kWheelBacklog
+// notches wait. Up / away from the player is positive.
+i32 wheel_press() noexcept {
+  constexpr i32 kNotch = 120;
+  if (g_wheel_gap.exchange(false, std::memory_order_relaxed)) return 0;
+  i32 acc = g_wheel_accum.load(std::memory_order_relaxed);
+  i32 notch = 0;
+  for (;;) {
+    notch = std::clamp(acc, -kNotch, kNotch);
+    const i32 most = kWheelBacklog * kNotch;
+    if (g_wheel_accum.compare_exchange_weak(acc, std::clamp(acc - notch, -most, most), std::memory_order_relaxed)) {
+      break;
+    }
+  }
+  g_wheel_gap.store(notch != 0, std::memory_order_relaxed);
+  return notch;
+}
 std::atomic<bool> g_captured{false};
 std::mutex g_raw_input_mutex;
 uptr g_raw_input_hwnd = 0;
@@ -952,6 +992,8 @@ void discard_motion() {
   g_raw_dx.store(0, std::memory_order_relaxed);
   g_raw_dy.store(0, std::memory_order_relaxed);
   g_wheel_accum.store(0, std::memory_order_relaxed);
+  g_wheel_gap.store(false, std::memory_order_relaxed);
+  g_mouse_buttons.fetch_and(kHeld, std::memory_order_relaxed);
   // F10 and other blocked input stop the calls of mnk_pad, which otherwise
   // clears this; left set, the sensitivity shown and adjusted would be the
   // aiming one.
@@ -1061,7 +1103,10 @@ bool handle_window_message(void* hwnd, u32 message, uptr wparam, iptr lparam) {
              detail::owns_window_focus(capture_hwnd(), raw_input_hwnd(), target) && set_capture_of(target, true)) {
     idle();
   }
-  const auto buttons_or = [](u32 bit) { g_mouse_buttons.fetch_or(bit, std::memory_order_relaxed); };
+  // A button went down: held, and pressed since the last poll, in one step.
+  const auto buttons_or = [](u32 bit) {
+    g_mouse_buttons.fetch_or(bit | (bit << kPressedShift), std::memory_order_relaxed);
+  };
   const auto buttons_clear = [](u32 bit) { g_mouse_buttons.fetch_and(~bit, std::memory_order_relaxed); };
   const auto focus_lost = [&] {
     idle();
@@ -1246,7 +1291,7 @@ PadState mnk_pad(std::span<const KeyState> keys) {
   g_map_open_hint.store(map_open, std::memory_order_relaxed);
   g_last_map_poll_us.store(now(), std::memory_order_release);
   const bool wheel_open = mousehook::refresh_radial_wheel_cache();
-  const u32 mb = captured ? g_mouse_buttons.load(std::memory_order_relaxed) : 0;
+  const u32 mb = polled_mouse_buttons(captured);
   const auto on_any = [&](const std::vector<u8>& vks) { return any_bound_vk_held(keys, mb, vks) ? 1.0f : 0.0f; };
   // Where the player sits, read only when a seat feature is on.
   const bool force_foot = g_force_on_foot.load(std::memory_order_relaxed);
@@ -1272,7 +1317,7 @@ PadState mnk_pad(std::span<const KeyState> keys) {
   const bool cinematic = driving && vehicle::is_cinematic_camera_active();
   u32 buttons = flying ? eval_flight_buttons(cfg, keys, mb, direct_active)
                        : eval_buttons(cfg, keys, mb, driving, cinematic, direct_active);
-  const i32 wheel = g_wheel_accum.exchange(0, std::memory_order_relaxed);
+  const i32 wheel = wheel_press();
   if (wheel > 0) buttons |= LEFT;
   else if (wheel < 0) buttons |= RIGHT;
   // Triggers: a mouse-button bind is read from the mouse buttons; the hard

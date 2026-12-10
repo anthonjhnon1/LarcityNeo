@@ -394,20 +394,122 @@ TEST(taps_short_press_reaches_a_slow_reader_once) {
   CHECK(slots[0].poll(neutral, true, 40'000) == neutral);
 }
 
-// unread_edges_expire_independently_and_capture_changes_discard_them
-TEST(taps_unread_edges_expire) {
-  gi::taps::Taps t;
+namespace {
+// What the title sees reading `t` after a poll with `keys` at `now_ms`.
+gi::PadState taps_read(gi::taps::Taps& t, const gi::PadState& keys, u64 now_ms) {
+  const gi::PadState pad = t.poll(keys, true, now_ms * 1000);
+  t.read(pad);
+  return pad;
+}
+gi::PadState pad_of(u32 buttons) {
+  gi::PadState p;
+  p.buttons = buttons;
+  return p;
+}
+}  // namespace
+
+// Upstream 7b047157: a_tap_waits_out_a_hitch_and_a_long_stall_drops_it
+TEST(taps_a_tap_waits_out_a_hitch_and_a_long_stall_drops_it) {
   const gi::PadState rest;
-  gi::PadState first;
-  first.left_trigger = 1.0f;
-  first.right_x = 0.8f;
-  (void)t.poll(first, true, 5);
-  gi::PadState second;
-  second.buttons = A;
-  (void)t.poll(second, true, 80'005);
-  CHECK(t.poll(rest, true, 100'005) == second);
-  CHECK(t.poll(rest, false, 105'005) == rest);
-  CHECK(t.poll(rest, true, 115'005) == rest);
+  const gi::PadState jump = pad_of(A);
+  gi::taps::Taps t;
+  (void)t.poll(jump, true, 8'000);
+  // Released 8 ms later; the title's next read comes after an 800 ms frame.
+  for (u64 now = 16; now < 800; now += 8) (void)t.poll(rest, true, now * 1000);
+  CHECK(taps_read(t, rest, 808) == jump);
+  CHECK(taps_read(t, rest, 841) == rest);
+  // One the title does not read for longer than kKeep is gone.
+  (void)t.poll(jump, true, 900'000);
+  (void)t.poll(rest, true, 960'000);
+  CHECK(t.poll(rest, true, 1'890'000) == jump);
+  CHECK(taps_read(t, rest, 1'910) == rest);
+}
+
+// presses_between_two_reads_reach_the_title_one_by_one
+TEST(taps_presses_between_two_reads_reach_the_title_one_by_one) {
+  const gi::PadState rest;
+  const gi::PadState tap = pad_of(gi::LEFT);
+  gi::taps::Taps t;
+  // Three wheel notches, a press each, before the title reads once.
+  for (const u64 now : {8, 24, 40}) {
+    (void)t.poll(tap, true, now * 1000);
+    (void)t.poll(rest, true, (now + 8) * 1000);
+  }
+  std::vector<bool> seen;
+  for (u64 n = 0; n < 6; ++n) seen.push_back((taps_read(t, rest, 60 + 33 * n).buttons & gi::LEFT) != 0);
+  CHECK((seen == std::vector<bool>{true, false, true, false, true, false}));
+}
+
+// a_press_after_a_read_hold_shows_a_release_first
+TEST(taps_a_press_after_a_read_hold_shows_a_release_first) {
+  const gi::PadState rest;
+  gi::PadState crouch = pad_of(B);
+  crouch.left_trigger = 1.0f;
+  gi::taps::Taps t;
+  CHECK(taps_read(t, crouch, 8) == crouch);
+  // Let go and pressed again, held, before the next read.
+  (void)t.poll(rest, true, 16'000);
+  CHECK(taps_read(t, crouch, 41) == rest);
+  CHECK(taps_read(t, crouch, 74) == crouch);
+  CHECK(taps_read(t, crouch, 107) == crouch);
+  CHECK(taps_read(t, rest, 140) == rest);
+}
+
+// unread_presses_are_capped_and_capture_changes_discard_them
+TEST(taps_unread_presses_are_capped_and_capture_changes_discard_them) {
+  const gi::PadState rest;
+  const gi::PadState tap = pad_of(A);
+  gi::taps::Taps t;
+  for (u64 n = 0; n < 10; ++n) {
+    (void)t.poll(tap, true, (8 + 16 * n) * 1000);
+    (void)t.poll(rest, true, (16 + 16 * n) * 1000);
+  }
+  usize presses = 0;
+  for (u64 n = 0; n < 30; ++n) presses += (taps_read(t, rest, 200 + 33 * n).buttons & A) != 0 ? 1 : 0;
+  CHECK(presses == gi::taps::kMost);
+  (void)t.poll(tap, true, 2'000'000);
+  CHECK(t.poll(rest, false, 2'008'000) == rest);
+  CHECK(t.poll(rest, true, 2'016'000) == rest);
+}
+
+// a_physical_pad_does_not_hide_a_queued_keyboard_release (larpcity/larp#3596)
+TEST(taps_a_physical_pad_does_not_hide_a_queued_keyboard_release) {
+  const gi::PadState neutral;
+  const gi::PadState held = pad_of(A);
+  gi::taps::Taps t;
+  (void)t.poll(held, true, 8'000);
+  t.read(t.poll(held, true, 16'000));
+  (void)t.poll(neutral, true, 24'000);
+  gi::PadState release = t.poll(neutral, true, 32'000);
+  CHECK((release.buttons & A) == 0);
+  t.read(held);  // The physical pad still holds A, so the release was not seen.
+  release = t.poll(neutral, true, 40'000);
+  CHECK((release.buttons & A) == 0);
+  t.read(release);
+}
+
+// Upstream a5be5808: a_keyboard_tap_inside_a_pad_hold_does_not_press_after_it.
+// A keyboard tap at 200 ms while a pad holds the same button until
+// pad_release_ms, the title reading every 32 ms: no read goes up -> down
+// once the pad let go.
+TEST(taps_a_keyboard_tap_inside_a_pad_hold_does_not_press_after_it) {
+  for (const u64 pad_release_ms : {400, 700, 1100}) {
+    gi::taps::Taps t;
+    bool was = false;
+    bool late = false;
+    for (u64 ms = 8; ms <= pad_release_ms + 400; ms += 8) {
+      const u32 key = ms >= 200 && ms < 216 ? A : 0;
+      const gi::PadState keys = t.poll(pad_of(key), true, ms * 1000);
+      if (ms % 32 == 0) {
+        const gi::PadState merged = pad_of(keys.buttons | (ms < pad_release_ms ? A : 0));
+        t.read(merged);
+        const bool down = (merged.buttons & A) != 0;
+        late = late || (down && !was && ms >= pad_release_ms);
+        was = down;
+      }
+    }
+    CHECK(!late);
+  }
 }
 
 // ---- modules/gameinput.rs ----
