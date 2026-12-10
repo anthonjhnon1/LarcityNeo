@@ -66,3 +66,5 @@ upstream/0135-indirect-split-four-716.patch
 # #3541 (Cache: none): an NVIDIA card DXVK reports with AMD's vendor id is not AMD.
 upstream/0136-dxvk-nvidia-not-amd-3541.patch
 # #3556 (0137) is not on this line: its frame.rs has frame::setting_rate for this.
+# #1266 / #2668 (Cache: none): the interface's cinematic bars across native ultrawide output.
+upstream/0138-interface-bars-ultrawide-1266.patch
