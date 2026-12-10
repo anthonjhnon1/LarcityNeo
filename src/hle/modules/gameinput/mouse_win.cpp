@@ -750,13 +750,18 @@ void apply_driving_overrides(const Bindings& cfg, std::span<const KeyState> keys
   // sends A (in eval_buttons). In normal driving the left button fires (RB)
   // without the right one strobing the LB wheel; with the cinematic camera
   // the buttons stay the triggers, as its speed prompts name them.
-  if (cinematic) {
-    left_trigger = std::max(left_trigger, on_any(cfg.move_down));
-    right_trigger = std::max(right_trigger, on_any(cfg.move_up));
-  } else {
-    left_trigger = std::max(on(cfg.left_trigger), on_any(cfg.move_down));
-    right_trigger = std::max(on(cfg.right_trigger), on_any(cfg.move_up));
-    if (!radial_wheel_active && (mb & BUTTON_LEFT) != 0) buttons |= RIGHT_SHOULDER;
+  // While the radial wheel is open, the on-foot LT / RT (RMB / LMB) are left
+  // as they are, for cycling the items of a slot: W / S do not latch the
+  // triggers and LMB does not fire RB (upstream #5524).
+  if (!radial_wheel_active) {
+    if (cinematic) {
+      left_trigger = std::max(left_trigger, on_any(cfg.move_down));
+      right_trigger = std::max(right_trigger, on_any(cfg.move_up));
+    } else {
+      left_trigger = std::max(on(cfg.left_trigger), on_any(cfg.move_down));
+      right_trigger = std::max(on(cfg.right_trigger), on_any(cfg.move_up));
+      if ((mb & BUTTON_LEFT) != 0) buttons |= RIGHT_SHOULDER;
+    }
   }
   left_y = on(0x10) - on(0x11);
 }

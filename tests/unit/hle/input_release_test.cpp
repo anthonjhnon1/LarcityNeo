@@ -1034,3 +1034,26 @@ TEST(mouse_store_and_seat_stand_in) {
   md::reset_for_test(controls::Controls{});
   md::mock_os(false);
 }
+
+// Upstream #5524: driving with the radial wheel open, the on-foot mouse
+// triggers (RMB -> LT, LMB -> RT) stay as they are for cycling a slot's
+// items, LMB does not fire RB, and W / S do not latch the triggers.
+TEST(input_driving_radial_wheel_keeps_mouse_triggers_without_ws_latching) {
+  const mouse::Bindings cfg = default_bindings();
+  u32 buttons = 0;
+  float lt = 1.0f, rt = 0.0f, ly = 0.0f;
+  md::apply_driving_overrides(cfg, {}, BUTTON_RIGHT, true, false, buttons, lt, rt, ly);
+  CHECK(buttons == 0 && lt == 1.0f && rt == 0.0f);
+  buttons = 0;
+  lt = 0.0f;
+  rt = 1.0f;
+  md::apply_driving_overrides(cfg, {}, BUTTON_LEFT, true, false, buttons, lt, rt, ly);
+  CHECK(buttons == 0 && lt == 0.0f && rt == 1.0f);
+  const std::vector<gi::KeyState> ws = {ks('W'), ks('S')};
+  for (const bool cinematic : {false, true}) {
+    u32 b = 0;
+    float l = 0.0f, r = 0.0f, y = 0.0f;
+    md::apply_driving_overrides(cfg, ws, 0, true, cinematic, b, l, r, y);
+    CHECK(b == 0 && l == 0.0f && r == 0.0f);
+  }
+}
