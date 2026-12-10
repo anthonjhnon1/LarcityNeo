@@ -60,15 +60,71 @@ std::string_view trim(std::string_view s) noexcept {
   return s;
 }
 
+std::string_view trim_start(std::string_view s) noexcept {
+  for (usize n = ws_front(s); n != 0; n = ws_front(s)) s.remove_prefix(n);
+  return s;
+}
+
+struct SplitValue {
+  std::string_view value;
+  // Where the inline comment starts in the text split, if there is one.
+  std::optional<usize> comment;
+};
+
+// A `key = value` line's value (the text after `=`) split into the value and
+// where its inline comment starts (upstream 1be67fb6, 57c878ee, bd514a2b,
+// 11a3ee0b). As before, a `;` or `#` anywhere in a plain value starts a
+// comment (`x;note`, `x ; note`). A value in double quotes is read up to its
+// closing quote, so it can hold either: `"D:\My #1 games\cache" ; mine` is
+// the folder and a comment. The closing quote is the first quote followed by
+// spaces and then a comment, or, with none, the last quote followed only by
+// spaces; so a value may hold quotes itself, and a comment that holds or ends
+// in a quote stays a comment. A value with no such quote (`"a"junk`,
+// `"no end`) is read the plain way. The menu's save writes the quotes itself
+// when a value needs them (`written`).
+SplitValue split_value(std::string_view value) noexcept {
+  const usize start = value.size() - trim_start(value).size();
+  if (start < value.size() && value[start] == '"') {
+    const std::string_view rest = value.substr(start + 1);
+    const auto comment_after = [&](usize at) {
+      const std::string_view after = trim_start(rest.substr(at + 1));
+      return !after.empty() && (after.front() == ';' || after.front() == '#');
+    };
+    std::optional<usize> end;
+    std::optional<usize> last;
+    for (usize at = rest.find('"'); at != std::string_view::npos; at = rest.find('"', at + 1)) {
+      if (comment_after(at)) {
+        end = at;
+        break;
+      }
+      last = at;
+    }
+    if (!end && last && trim(rest.substr(*last + 1)).empty()) end = last;
+    if (end) {
+      const usize after = start + 1 + *end + 1;
+      const usize at = value.find_first_of(";#", after);
+      return {rest.substr(0, *end), at == std::string_view::npos ? std::nullopt : std::optional<usize>(at)};
+    }
+  }
+  const usize at = value.find_first_of(";#");
+  return {trim(value.substr(0, at)), at == std::string_view::npos ? std::nullopt : std::optional<usize>(at)};
+}
+
+// `value` as the menu's save writes it: in double quotes when, written plain,
+// it would not read back as itself (a `;` or `#` in it, spaces at either end,
+// or a leading quote).
+bool needs_quotes(std::string_view value) noexcept {
+  return value.find_first_of(";#") != std::string_view::npos || trim(value) != value ||
+         (!value.empty() && value.front() == '"');
+}
+
 // A line's key and value, if it is a `key = value` line.
 std::optional<std::pair<std::string_view, std::string_view>> entry(std::string_view line) noexcept {
   const std::string_view t = trim(line);
   if (t.empty() || t.front() == ';' || t.front() == '#' || t.front() == '[') return std::nullopt;
   const usize eq = t.find('=');
   if (eq == std::string_view::npos) return std::nullopt;
-  std::string_view value = t.substr(eq + 1);
-  value = value.substr(0, value.find_first_of(";#"));
-  return std::pair<std::string_view, std::string_view>{trim(t.substr(0, eq)), trim(value)};
+  return std::pair<std::string_view, std::string_view>{trim(t.substr(0, eq)), split_value(t.substr(eq + 1)).value};
 }
 
 // A `key = value` line's inline comment, from its `;` or `#` on (what `entry`
@@ -77,9 +133,9 @@ std::optional<std::string_view> inline_comment(std::string_view line) noexcept {
   const usize eq = line.find('=');
   if (eq == std::string_view::npos) return std::nullopt;
   std::string_view value = line.substr(eq + 1);
-  const usize at = value.find_first_of(";#");
-  if (at == std::string_view::npos) return std::nullopt;
-  value.remove_prefix(at);
+  const std::optional<usize> at = split_value(value).comment;
+  if (!at) return std::nullopt;
+  value.remove_prefix(*at);
   for (usize n = ws_back(value); n != 0; n = ws_back(value)) value.remove_suffix(n);
   return value;
 }
@@ -166,10 +222,16 @@ std::vector<Entry> File::entries() const {
 
 void File::set(std::string_view key, std::string_view value, Page page) {
   std::string line;
-  line.reserve(key.size() + 3 + value.size());
+  line.reserve(key.size() + 5 + value.size());
   line += key;
   line += " = ";
-  line += value;
+  if (needs_quotes(value)) {
+    line += '"';
+    line += value;
+    line += '"';
+  } else {
+    line += value;
+  }
   for (usize i = lines_.size(); i-- > 0;) {
     const auto e = entry(lines_[i]);
     if (e && e->first == key) {

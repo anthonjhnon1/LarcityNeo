@@ -125,6 +125,77 @@ TEST(settings_file_disk_round_trip) {
   std::filesystem::remove(path, ec);
 }
 
+namespace {
+std::vector<std::pair<std::string, std::string>> entries_of(const sfile::File& file) {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (const sfile::Entry& e : file.entries()) out.emplace_back(std::string(e.key), std::string(e.value));
+  return out;
+}
+using Pairs = std::vector<std::pair<std::string, std::string>>;
+}  // namespace
+
+// Upstream 57c878ee: a_plain_value_ends_at_its_first_semicolon_or_hash_as_before
+TEST(settings_file_a_plain_value_ends_at_its_first_semicolon_or_hash_as_before) {
+  const sfile::File file =
+      sfile::File::parse("[picture]\na = x;note\nb = x#note\nc = x ; note\nd = ; nothing\ne = D:\\C# games\n");
+  CHECK((entries_of(file) == Pairs{{"a", "x"}, {"b", "x"}, {"c", "x"}, {"d", ""}, {"e", "D:\\C"}}));
+}
+
+// Upstream 11a3ee0b: a_quoted_value_keeps_its_semicolons_and_hashes
+TEST(settings_file_a_quoted_value_keeps_its_semicolons_and_hashes) {
+  const sfile::File file = sfile::File::parse(
+      "[untested]\n"
+      "a = \"D:\\My #1 games\\cache\" ; mine\n"
+      "b = \"E:\\a ; b\"#note\n"
+      "c = \"D:\\C# games\"\n"
+      "d = \" padded \"\n"
+      "e = \"no end ; cut\n"
+      "f = \"\"a\" b\" ; q\n"
+      "g = \"a\"junk ; j\n"
+      "h = a\"b\n"
+      "i = \"b\" ; x\"\n"
+      "j = \"b\" ; x\"y\n"
+      "k = \"D:\\games\" ; \"old\"\n");
+  CHECK((entries_of(file) == Pairs{{"a", "D:\\My #1 games\\cache"},
+                                   {"b", "E:\\a ; b"},
+                                   {"c", "D:\\C# games"},
+                                   {"d", " padded "},
+                                   {"e", "\"no end"},
+                                   {"f", "\"a\" b"},
+                                   {"g", "\"a\"junk"},
+                                   {"h", "a\"b"},
+                                   {"i", "b"},
+                                   {"j", "b"},
+                                   {"k", "D:\\games"}}));
+  // The comments, as a save that replaces each value keeps them.
+  sfile::File saved = file;
+  for (const char* key : {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}) {
+    saved.set(key, "v", gs::Page::Untested);
+  }
+  CHECK(saved.text() ==
+        "[untested]\na = v ; mine\nb = v #note\nc = v\nd = v\ne = v ; cut\nf = v ; q\ng = v ; j\nh = v\n"
+        "i = v ; x\"\nj = v ; x\"y\nk = v ; \"old\"\n");
+}
+
+// Upstream 57c878ee / 11a3ee0b: a_folder_saved_from_the_menu_reads_back_whole
+TEST(settings_file_a_folder_saved_from_the_menu_reads_back_whole) {
+  for (const std::string folder : {"D:\\My #1 games\\cache", "D:\\My ; archive\\cache", "D:\\C# games", "E:\\a;b",
+                                   "\"foo", "\"a\" b\"", " x\" "}) {
+    sfile::File file = sfile::File::parse("[untested]\npipeline_cache_dir = D:\\old ; moved\n");
+    file.set("pipeline_cache_dir", folder, gs::Page::Untested);
+    const std::string want = "[untested]\npipeline_cache_dir = \"" + folder + "\" ; moved\n";
+    CHECK(file.text() == want);
+    CHECK((entries_of(file) == Pairs{{"pipeline_cache_dir", folder}}));
+    // Saved again, the comment is still found after the quotes.
+    file.set("pipeline_cache_dir", folder, gs::Page::Untested);
+    CHECK(file.text() == want);
+  }
+  // A value that needs no quotes is written plain, as before.
+  sfile::File file = sfile::File::parse("[untested]\npipeline_cache_dir = \"D:\\x #1\"\n");
+  file.set("pipeline_cache_dir", "D:\\larp cache", gs::Page::Untested);
+  CHECK(file.text() == "[untested]\npipeline_cache_dir = D:\\larp cache\n");
+}
+
 TEST(settings_file_set_exact_text) {
   sfile::File file = sfile::File::parse("; c\n[picture]\na = 1 ; note\nb = 2\n\n[untested]\nc = 3\n");
   // The replaced line's inline comment stays after the new value.
