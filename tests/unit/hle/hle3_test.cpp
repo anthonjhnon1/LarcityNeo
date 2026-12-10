@@ -902,10 +902,17 @@ TEST(xgamesave_torn_manifest_does_not_displace_the_last_complete_save) {
   std::vector<usize> displaced;
   for (usize cut = 0; cut < full.size(); ++cut) {
     const fs::path dir = gs::detail::container_dir(scratch.dir / std::to_string(cut), "slot");
-    if (update_of(dir, "old").submit() != rt::kOk || update_of(dir, "new").submit() != rt::kOk) {
+    if (update_of(dir, "old").submit() != rt::kOk) {
       displaced.push_back(cut);
       continue;
     }
+    // A newer version beside it (an update removes the old one only after
+    // its commit, so a crash between the two leaves both): whole but for its
+    // manifest, cut at `cut`.
+    std::error_code ec;
+    fs::copy(dir / "v1", dir / "v2", fs::copy_options::recursive, ec);
+    REQUIRE(!ec);
+    put_file(dir / "v2" / "0", "new a");
     put_file(dir / "v2" / "manifest", std::string_view(reinterpret_cast<const char*>(full.data()), cut));
     const gs::detail::Container container{"slot", dir};
     const auto blobs = gs::detail::read(container, std::nullopt);
