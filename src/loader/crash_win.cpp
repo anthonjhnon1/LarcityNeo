@@ -4,6 +4,7 @@
 
 #include <intrin.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -199,41 +200,44 @@ std::optional<std::string> thrown(std::span<const uptr> p) {
   // The throw's ThrowInfo, its RVAs relative to p[3]: catchable type array
   // at +12 (count, then type RVAs), each type's descriptor at +4, whose
   // decorated name starts at +16; the object is at p[1]. An RVA of 0 is none.
-  const auto rva = [](uptr at) -> uptr {
-    u32 v = 0;
-    std::memcpy(&v, reinterpret_cast<const void*>(at), sizeof v);
-    return v;
+  // Every read is of the title's memory, which a broken throw can point
+  // anywhere: each is checked first, so a bad pointer gives a shorter line,
+  // not a fault inside the crash handler (upstream #5548).
+  const auto rva = [](uptr at) -> std::optional<uptr> {
+    const auto v = detail::read_u32_if_readable(at);
+    if (!v) return std::nullopt;
+    return uptr{*v};
   };
-  const uptr types_rva = rva(p[2] + 12);
-  if (types_rva == 0) return std::nullopt;
-  const uptr types = p[3] + types_rva;
-  const uptr count = rva(types);
+  const auto types_rva = rva(p[2] + 12);
+  if (!types_rva || *types_rva == 0) return std::nullopt;
+  const uptr types = p[3] + *types_rva;
+  const auto count_read = rva(types);
+  if (!count_read) return std::nullopt;
+  const uptr count = *count_read;
   if (count == 0 || count > kMaxCatchableTypes) return std::nullopt;
-  const auto name = [&](uptr i) -> std::optional<std::string_view> {
-    const uptr catchable = rva(types + 4 + 4 * i);
-    if (catchable == 0) return std::nullopt;
-    const uptr descriptor = rva(p[3] + catchable + 4);
-    if (descriptor == 0) return std::nullopt;
-    return std::string_view(reinterpret_cast<const char*>(p[3] + descriptor + 16));
+  const auto name = [&](uptr i) -> std::optional<std::string> {
+    const auto catchable = rva(types + 4 + 4 * i);
+    if (!catchable || *catchable == 0) return std::nullopt;
+    const auto descriptor = rva(p[3] + *catchable + 4);
+    if (!descriptor || *descriptor == 0) return std::nullopt;
+    return detail::read_cstr_if_readable(p[3] + *descriptor + 16, 256);
   };
   // The first entry is read only now that the count was checked.
-  const std::optional<std::string_view> first = name(0);
+  const std::optional<std::string> first = name(0);
   if (!first) return std::nullopt;
   std::string value;
   // int, unsigned, long (HRESULT), unsigned long
   const bool integer = *first == ".H" || *first == ".I" || *first == ".J" || *first == ".K";
   if (integer && p[1] != 0) {
-    u32 v = 0;
-    std::memcpy(&v, reinterpret_cast<const void*>(p[1]), sizeof v);
-    value = std::format(" = {:#010x}", v);
+    if (const auto v = detail::read_u32_if_readable(p[1])) value = std::format(" = {:#010x}", *v);
   } else {
     bool standard = false;
-    for (uptr i = 0; i < count && !standard; ++i) standard = name(i) == std::string_view(".?AVexception@std@@");
+    for (uptr i = 0; i < count && !standard; ++i) standard = name(i) == std::optional<std::string>(".?AVexception@std@@");
     if (standard && p[1] != 0) {
       // std::exception keeps its message after the table pointer.
-      const char* message = nullptr;
-      std::memcpy(&message, reinterpret_cast<const void*>(p[1] + sizeof(uptr)), sizeof message);
-      if (message != nullptr) value = std::format(": {}", message);
+      if (const auto message = detail::read_uptr_if_readable(p[1] + sizeof(uptr)); message && *message != 0) {
+        if (const auto text = detail::read_cstr_if_readable(*message, 512)) value = std::format(": {}", *text);
+      }
     }
   }
   return std::format("{}{}", *first, value);
@@ -267,7 +271,7 @@ void report(const char* what, const EXCEPTION_POINTERS* info, bool fatal, bool f
       // title's slot; its block, if the thread has one, is larger than the
       // words a report reads.
       const uptr array = static_cast<uptr>(__readgsqword(0x58));
-      job.tls_block = array == 0 ? 0 : *reinterpret_cast<const uptr*>(array + static_cast<uptr>(*index) * 8);
+      job.tls_block = detail::title_tls_block(array, *index);
       // (The Rust's `diagnostics` feature adds tls_watch's line here; that
       // module is not part of this port.)
     }
@@ -411,6 +415,67 @@ u32 cmp_flags(u64 a, u64 b) noexcept {
 }
 
 std::optional<std::string> thrown(std::span<const uptr> parameters) { return crash::thrown(parameters); }
+
+bool readable(uptr address, usize len) noexcept {
+  if (address == 0 || len > ~uptr{0} - address) return false;
+  const uptr end = address + len;
+  uptr at = address;
+  while (at < end) {
+    MEMORY_BASIC_INFORMATION info{};
+    // Reads the address space's bookkeeping, not `at` itself.
+    if (VirtualQuery(reinterpret_cast<LPCVOID>(at), &info, sizeof info) == 0 || info.State != MEM_COMMIT ||
+        (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0 || (info.Protect & 0xff) == 0) {
+      return false;
+    }
+    const uptr base = reinterpret_cast<uptr>(info.BaseAddress);
+    const uptr next = info.RegionSize > ~uptr{0} - base ? ~uptr{0} : base + info.RegionSize;
+    if (next <= at) return false;
+    at = next;
+  }
+  return true;
+}
+
+std::optional<u32> read_u32_if_readable(uptr at) noexcept {
+  if (!readable(at, sizeof(u32))) return std::nullopt;
+  u32 v = 0;
+  std::memcpy(&v, reinterpret_cast<const void*>(at), sizeof v);
+  return v;
+}
+
+std::optional<uptr> read_uptr_if_readable(uptr at) noexcept {
+  if (!readable(at, sizeof(uptr))) return std::nullopt;
+  uptr v = 0;
+  std::memcpy(&v, reinterpret_cast<const void*>(at), sizeof v);
+  return v;
+}
+
+std::optional<std::string> read_cstr_if_readable(uptr at, usize max_len) {
+  std::string out;
+  uptr cur = at;
+  while (out.size() < max_len) {
+    // Up to the end of `cur`'s page, so a short string at a page's tail
+    // needs only that page.
+    const usize room = 0x1000 - (cur & 0xfff);
+    const usize take = std::min(room, max_len - out.size());
+    if (!readable(cur, take)) return std::nullopt;
+    const char* chars = reinterpret_cast<const char*>(cur);
+    for (usize i = 0; i < take; ++i) {
+      if (chars[i] == '\0') return out;
+      out.push_back(chars[i]);
+    }
+    cur += take;
+  }
+  // No terminator within `max_len`.
+  return std::nullopt;
+}
+
+uptr title_tls_block(uptr array, u32 index) noexcept {
+  if (array == 0) return 0;
+  const auto block = read_uptr_if_readable(array + static_cast<uptr>(index) * 8);
+  // The report reads its words at +0x180 to +0x1c8.
+  if (!block || *block == 0 || !readable(*block, 0x1D0)) return 0;
+  return *block;
+}
 
 const Path* crash_log() noexcept { return g_log.load(std::memory_order_acquire); }
 

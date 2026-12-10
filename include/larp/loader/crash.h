@@ -122,6 +122,19 @@ inline constexpr u32 kCmpFlags = 0x8d5;
 // exception record's, of a live MSVC throw.
 [[nodiscard]] std::optional<std::string> thrown(std::span<const uptr> parameters);
 
+// Whether `len` bytes at `address` are committed memory that may be read
+// (no guard or no-access page), from the address space's bookkeeping.
+[[nodiscard]] bool readable(uptr address, usize len) noexcept;
+// A u32 / a pointer-sized word at `at`, if readable.
+[[nodiscard]] std::optional<u32> read_u32_if_readable(uptr at) noexcept;
+[[nodiscard]] std::optional<uptr> read_uptr_if_readable(uptr at) noexcept;
+// The NUL-terminated string at `at`, if it is readable and ends within
+// `max_len` bytes, checked page by page.
+[[nodiscard]] std::optional<std::string> read_cstr_if_readable(uptr at, usize max_len);
+// The title's TLS block of slot `index` in the TLS array at `array`, when
+// the slot and the block's +0x180..+0x1d0 words are readable; 0 otherwise.
+[[nodiscard]] uptr title_tls_block(uptr array, u32 index) noexcept;
+
 // The report's detail of an access violation: " (read 0x..: ...)", or that
 // the record has fewer than two parameters.
 [[nodiscard]] std::string access_violation_detail(const _EXCEPTION_RECORD& record);

@@ -826,8 +826,10 @@ void run(const detail::Job& job) noexcept {
       } else {
         t.s(" (C++ exception metadata unavailable)");
       }
-    } else if (code == EXCEPTION_ILLEGAL_INSTRUCTION || code == EXCEPTION_PRIV_INSTRUCTION) {
-      // The CPU refused the instruction at `at`, so it fetched it.
+    } else if ((code == EXCEPTION_ILLEGAL_INSTRUCTION || code == EXCEPTION_PRIV_INSTRUCTION) &&
+               detail::readable(at, 1)) {
+      // The CPU refused the instruction at `at`; a raised code of that
+      // value with no instruction there gives no bytes (upstream #5548).
       t.s(" (code ");
       put_instruction_bytes(t, at);
       t.s(")");
