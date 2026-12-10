@@ -48,3 +48,5 @@ amd/0125-rt-copy-barriers-5484.patch
 upstream/0126-typed-views-past-last-element-5522.patch
 # #5507 (adapted for this line, Cache: none): the release line's upstream/0127.
 amd/0127-rt-cross-queue-order-5507.patch
+# #5538 (Cache: none): streamed geometry's window registry read without tearing.
+upstream/0128-streamed-windows-seqlock-5538.patch
