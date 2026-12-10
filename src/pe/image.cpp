@@ -222,6 +222,22 @@ std::optional<View> pe_data_at(std::span<const Section> secs, View file, u32 va)
   return std::nullopt;
 }
 
+// The file data from `va` to the end of its section, mapped as
+// ImageInfo::rva_to_file_offset maps it: a section whose VirtualSize is 0 is
+// backed by its SizeOfRawData (upstream #5386). pe_data_at maps nothing of
+// such a section.
+std::optional<View> file_data_at(std::span<const Section> secs, View file, u32 va) noexcept {
+  for (const Section& s : secs) {
+    if (va < s.rva) continue;
+    const u32 off = va - s.rva;
+    const u32 size = s.virtual_size == 0 ? s.file_size : std::min(s.virtual_size, s.file_size);
+    if (off >= size) continue;
+    if (s.file_offset > 0xFFFFFFFFu - off) continue;
+    if (const auto b = bytes_at(file, u64{s.file_offset} + off, u64{size} - off)) return b;
+  }
+  return std::nullopt;
+}
+
 // SectionTable::pe_data_containing: the whole data of the section holding `va`.
 std::optional<SecData> pe_data_containing(std::span<const Section> secs, View file, u32 va) noexcept {
   for (const Section& s : secs) {
@@ -577,7 +593,7 @@ Result<void> parse_tls(ImageInfo& info, View file, Arena& arena) noexcept {
   const DataDir d = info.dirs[kDirTls];
   if (d.rva == 0) return {};  // the directory size is not consulted
 
-  const auto tls = pe_data_at(info.sections, file, d.rva);
+  const auto tls = file_data_at(info.sections, file, d.rva);
   if (!tls) return err(Errc::Malformed);  // "TLS directory outside of sections"
   const auto cb = rd<u64>(*tls, 24);      // TLS64_ADDRESS_OF_CALLBACKS
   if (!cb) return err(Errc::Malformed);   // "truncated TLS directory"
@@ -596,7 +612,7 @@ Result<void> parse_tls(ImageInfo& info, View file, Arena& arena) noexcept {
   if (*cb != 0) {
     const auto array_rva = va_to_rva(*cb, info.image_base);
     if (!array_rva) return err(Errc::Malformed);  // "VA 0x{va:x} is outside the image"
-    const auto array = pe_data_at(info.sections, file, *array_rva);
+    const auto array = file_data_at(info.sections, file, *array_rva);
     if (!array) return err(Errc::Malformed);      // "TLS callback array outside of sections"
     std::vector<u64> cbs;
     const usize slots = std::min<usize>(array->size() / 8, kMaxTlsCallbacks);

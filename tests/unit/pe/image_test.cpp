@@ -150,6 +150,19 @@ TEST(pe_tls_callback_rva_inside_image_parses) {
   CHECK(r->tls->callback_vas[0] == kImageBase + 0x1200);
 }
 
+// Upstream #5386: a section whose VirtualSize is 0 is mapped over its
+// SizeOfRawData, so a TLS directory in one is found.
+TEST(pe_tls_in_a_section_with_virtual_size_zero_parses) {
+  Arena a;
+  auto d = pe_with_tls_callback(kImageBase + 0x1200);
+  put<u32>(d, kSectionHeader + 8, 0);  // VirtualSize
+  const auto r = pe::ImageInfo::parse(d, a);
+  REQUIRE(r.has_value());
+  REQUIRE(r->tls.has_value());
+  REQUIRE(r->tls->callback_vas.size() == 1);
+  CHECK(r->tls->callback_vas[0] == kImageBase + 0x1200);
+}
+
 TEST(pe_section_extent_past_image_is_rejected) {
   Arena a;
   // Virtual extent one byte past SizeOfImage.
