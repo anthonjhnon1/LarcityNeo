@@ -334,6 +334,24 @@ inline void copy_match(Out& out, usize distance, usize len) noexcept {
 
 namespace {
 
+// MSVC 19.52 (Visual Studio 18, toolset 14.52) at /O2 builds a raw() that
+// cannot decode fixed-Huffman blocks (issue #28: the empty fixed block and a
+// fixed "aaaaa" are refused; clang with the sanitizers finds nothing wrong).
+// Optimisation off for raw() alone fixes it, and costs little: it sets up the
+// blocks, and the decoding loop is codes()', which stays optimised. On from
+// 19.50, the first of that line (19.44 is fine); LARP_DEFLATE_RAW_UNOPTIMIZED
+// set to 0 or 1 overrides that.
+#if !defined(LARP_DEFLATE_RAW_UNOPTIMIZED)
+#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER >= 1950
+#define LARP_DEFLATE_RAW_UNOPTIMIZED 1
+#else
+#define LARP_DEFLATE_RAW_UNOPTIMIZED 0
+#endif
+#endif
+#if LARP_DEFLATE_RAW_UNOPTIMIZED && defined(_MSC_VER) && !defined(__clang__)
+#pragma optimize("", off)
+#endif
+
 // Decodes a raw DEFLATE stream into `out`, never past its `cap` bytes (more
 // is an error); the packed bytes used, up to the end of the final block's
 // last byte, once it ends.
@@ -426,6 +444,9 @@ std::optional<usize> raw(std::span<const u8> packed, Out& out) {
     if (last) return b.pos - static_cast<usize>(b.cnt / 8);
   }
 }
+#if LARP_DEFLATE_RAW_UNOPTIMIZED && defined(_MSC_VER) && !defined(__clang__)
+#pragma optimize("", on)
+#endif
 
 constexpr u32 kAdlerBase = 65521;
 constexpr usize kAdlerMax = 5552;  // zlib's NMAX: the bytes two 32-bit sums take before a reduction
