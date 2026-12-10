@@ -407,6 +407,7 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0114-pipeline-cache-sync-4355` | #4355, `15e1720e` | a pipeline cache entry torn by a crash or power loss (zero bytes) was served as a hit on every start; entries are now synced before the rename, and an empty one is a miss | none |
 | `0115-dlssfg-give-up-3280` | #3280 (by #4418), `791bc32a` | where NGX refuses DLSS frame generation (FeatureNotSupported/NotFound), every frame was shown without generation and the menu still said DLSS; now it is given up for the run and FSR takes over, as upstream | none |
 | `0116-rectangles-vertex-range-u64` (adapted) | `fab4a9d7` | `State::rectangles` added `first + count` in u32 before widening: a wrapped range passed the bound and the GPU was given vertices past the buffer; now added in u64 and the product checked. The AMD line has the same change as `amd/0116` | none |
+| `0117-rect-f16-ties-to-even-5323` | #5323, `d7af4569` | the fourth corner of an expanded rectangle in a 16-bit float format was rounded half away from zero and a NaN became infinity; now ties-to-even and a quiet NaN, as the card converts. In both series (the file is the same in both) | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again

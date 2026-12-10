@@ -1,0 +1,61 @@
+Upstream larp fix carried by Neo: a rectangle's fourth vertex rounded to f16 ties-to-even, NaN kept (#5323)
+
+Purpose: f32_to_half, which writes the fourth corner of an expanded rectangle in a 16-bit float vertex format, rounded a value exactly between two halves away from zero (1 + 2^-11 became 0x3C01, not 0x3C00) and turned NaN into infinity. It now rounds to nearest even, as the card's own conversion does, and writes a quiet NaN for a NaN.
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: the fourth corner of a rectangle in a 16-bit vertex format matches the card's rounding (a half-step difference at most before).
+Cache: none (crates/larp-gpu/src/primitive.rs is not in the shader cache key).
+Measured: Upstream: its unit tests. Here: applies to both pins in series order, builds; not run in-game.
+Upstream: larpcity/larp #5323, commit d7af4569, taken whole with `git diff -U1 d7af4569^ d7af4569` (its tests are in the same file).
+Applies-to: release 06c7b857 and amd 15c6efcd (primitive.rs is the same file in both), in the order of each series.
+Moves-to-C++: when primitive.rs's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/primitive.rs b/crates/larp-gpu/src/primitive.rs
+index 2cdbac7b..c7ee73db 100644
+--- a/crates/larp-gpu/src/primitive.rs
++++ b/crates/larp-gpu/src/primitive.rs
+@@ -131,2 +131,5 @@ fn f32_to_half(v: f32) -> u16 {
+     let man = bits & 0x7f_ffff;
++    if (bits >> 23) & 0xff == 0xff && man != 0 {
++        return sign | 0x7e00; // NaN stays NaN (quiet)
++    }
+     if exp >= 31 {
+@@ -149,6 +152,35 @@ fn f32_to_half(v: f32) -> u16 {
+     }
+-    // Rounded to nearest: a carry out of the mantissa is added into the
+-    // exponent (`2 - 2^-12` is 2.0); at most it reaches infinity, 0x7c00.
++    // Rounded to nearest, ties to even, as the GPU converts: a carry out of
++    // the mantissa is added into the exponent (`2 - 2^-12` is 2.0); at most
++    // it reaches infinity, 0x7c00.
+     let half = (exp as u32) << 10;
+-    sign | (half + ((man + 0x1000) >> 13)) as u16
++    let (q, r) = (man >> 13, man & 0x1fff);
++    let up = u32::from(r > 0x1000 || (r == 0x1000 && q & 1 != 0));
++    sign | (half + q + up) as u16
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{f32_to_half, half_to_f32};
++
++    #[test]
++    fn halves_round_to_nearest_even() {
++        // Exactly between two halves: to the even one.
++        assert_eq!(f32_to_half(1.0 + 2f32.powi(-11)), 0x3c00);
++        assert_eq!(f32_to_half(1.0 + 3.0 * 2f32.powi(-11)), 0x3c02);
++        // Past halfway: up.
++        assert_eq!(f32_to_half(1.0 + 2f32.powi(-11) + 2f32.powi(-20)), 0x3c01);
++        // Up into the next exponent, and to infinity.
++        assert_eq!(f32_to_half(2.0 - 2f32.powi(-12)), 0x4000);
++        assert_eq!(f32_to_half(65520.0), 0x7c00);
++        assert_eq!(f32_to_half(65504.0), 0x7bff);
++        assert_eq!(f32_to_half(-1.5), 0xbe00);
++    }
++
++    #[test]
++    fn a_nan_stays_a_nan() {
++        assert!(half_to_f32(f32_to_half(f32::NAN)).is_nan());
++        assert_eq!(f32_to_half(f32::INFINITY), 0x7c00);
++        assert_eq!(f32_to_half(f32::NEG_INFINITY), 0xfc00);
++    }
+ }

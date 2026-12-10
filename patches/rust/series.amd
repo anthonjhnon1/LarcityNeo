@@ -22,3 +22,5 @@ common/0006-manifest-runtime-vars.patch
 # fab4a9d7 (adapted for this line, Cache: none): rectangles() adds its vertex range in u64; upstream/0116 is the
 # release line's.
 amd/0116-rectangles-vertex-range-u64.patch
+# #5323 (Cache: none): the same file as the release line's.
+upstream/0117-rect-f16-ties-to-even-5323.patch
