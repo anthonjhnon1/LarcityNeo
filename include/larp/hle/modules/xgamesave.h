@@ -13,10 +13,13 @@
 // Names are exact: a version's `manifest` holds the container's name, its
 // display name and the blob names (blob `i` is the file `i`), so case,
 // characters the host forbids, reserved device names and length never reach
-// a file name. A container's folder is its name made safe (and shortened)
-// plus a hash of the exact name, so names differing only in case get
-// different folders. Offline there is no cloud copy, so nothing ever needs a
-// sync.
+// a file name. Beside it, `blobs` holds the number of blob names (u32 LE),
+// written first: a manifest that lost its tail can still parse, with fewer
+// names, and the count tells it from a whole one; a version without the file
+// (written before it) is read as before. A container's folder is its name
+// made safe (and shortened) plus a hash of the exact name, so names differing
+// only in case get different folders. Offline there is no cloud copy, so
+// nothing ever needs a sync.
 #pragma once
 
 #include <expected>
@@ -117,6 +120,8 @@ struct Update {
 [[nodiscard]] std::vector<u8> manifest(std::string_view name, std::string_view display,
                                        std::span<const std::string_view> blobs);
 [[nodiscard]] std::optional<std::vector<std::string>> parse_manifest(std::span<const u8> bytes);
+// The `blobs` file beside a manifest of `count` blob names: the count, u32 LE.
+[[nodiscard]] std::vector<u8> blob_count(usize count);
 // Why an update writing `written` bytes, `replaced` of them over blobs it
 // replaces, does not fit: past the per-user quota (`used` bytes kept), or
 // past the host disk's `free` bytes.

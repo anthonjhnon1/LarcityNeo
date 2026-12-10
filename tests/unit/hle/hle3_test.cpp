@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -599,6 +600,11 @@ void put_file(const fs::path& path, std::string_view bytes) {
   out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
 }
 
+std::string read_text(const fs::path& path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
 // A committed version made by hand: the manifest and the blobs `0`, `1`, ...
 void put_version(const fs::path& dir, u64 number, std::string_view name,
                  std::initializer_list<std::pair<std::string_view, std::string_view>> blobs) {
@@ -868,4 +874,75 @@ TEST(display_hdr_mode_follows_the_layer) {
   CHECK(info[0] == 0.01f && info[1] == 1000.0f && info[2] == 400.0f);
   CHECK(try_enable_hdr(object, 0, nullptr) == 1);
   hle::set_gpu_hooks(before);
+}
+
+// xgamesave.rs `a_newer_version_with_a_torn_manifest_does_not_displace_the_last_complete_save`
+// (upstream #5210): cut at a string boundary, a manifest still parses with
+// fewer blob names whose files are there; the blob count tells.
+TEST(xgamesave_torn_manifest_does_not_displace_the_last_complete_save) {
+  Scratch scratch("larp_hle3_torn");
+  const auto update_of = [](const fs::path& dir, std::string_view tag) {
+    gs::detail::Update update;
+    update.name = "slot";
+    update.dir = dir;
+    for (const char* blob : {"a", "b", "c"}) {
+      const std::string data = std::string(tag) + " " + blob;
+      update.changes.push_back({blob, std::vector<u8>(data.begin(), data.end())});
+    }
+    return update;
+  };
+  std::vector<u8> full;
+  {
+    const fs::path dir = gs::detail::container_dir(scratch.dir / "whole", "slot");
+    REQUIRE(update_of(dir, "old").submit() == rt::kOk);
+    const std::string bytes = read_text(dir / "v1" / "manifest");
+    full.assign(bytes.begin(), bytes.end());
+  }
+  REQUIRE(!full.empty());
+  std::vector<usize> displaced;
+  for (usize cut = 0; cut < full.size(); ++cut) {
+    const fs::path dir = gs::detail::container_dir(scratch.dir / std::to_string(cut), "slot");
+    if (update_of(dir, "old").submit() != rt::kOk || update_of(dir, "new").submit() != rt::kOk) {
+      displaced.push_back(cut);
+      continue;
+    }
+    put_file(dir / "v2" / "manifest", std::string_view(reinterpret_cast<const char*>(full.data()), cut));
+    const gs::detail::Container container{"slot", dir};
+    const auto blobs = gs::detail::read(container, std::nullopt);
+    if (!fs::is_directory(dir / "v1") || !blobs || blobs->size() != 3 || text_of((*blobs)[0].second) != "old a") {
+      displaced.push_back(cut);
+    }
+  }
+  CHECK(displaced.empty());
+}
+
+// xgamesave.rs `the_blob_count_keeps_old_and_empty_saves_readable`.
+TEST(xgamesave_blob_count_keeps_old_and_empty_saves_readable) {
+  Scratch scratch("larp_hle3_count");
+  CHECK(gs::detail::blob_count(1) == (std::vector<u8>{1, 0, 0, 0}));
+  // Written before the count (no `blobs` file): read as before.
+  const fs::path old = gs::detail::container_dir(scratch.dir, "old");
+  put_version(old, 1, "old", {{"a", "kept"}});
+  auto blobs = gs::detail::read(gs::detail::Container{"old", old}, std::nullopt);
+  REQUIRE(blobs.has_value() && blobs->size() == 1);
+  CHECK(text_of((*blobs)[0].second) == "kept");
+  // An update writes the count.
+  gs::detail::Update update;
+  update.name = "old";
+  update.dir = old;
+  update.changes.push_back({"a", std::vector<u8>{'n', 'e', 'w'}});
+  REQUIRE(update.submit() == rt::kOk);
+  CHECK(read_text(old / "v2" / "blobs") == std::string("\x01\0\0\0", 4));
+  // A count that does not match the manifest, or was cut short: skipped.
+  for (const std::string_view count : {std::string_view("\x02\0\0\0", 4), std::string_view("\x01\0", 2),
+                                       std::string_view()}) {
+    const fs::path dir = gs::detail::container_dir(scratch.dir / std::to_string(count.size()), "bad");
+    put_version(dir, 1, "bad", {{"a", "good"}});
+    put_version(dir, 2, "bad", {{"a", "newer"}});
+    put_file(dir / "v2" / "blobs", count);
+    blobs = gs::detail::read(gs::detail::Container{"bad", dir}, std::nullopt);
+    REQUIRE(blobs.has_value() && blobs->size() == 1);
+    CHECK(text_of((*blobs)[0].second) == "good");
+    CHECK(fs::is_directory(dir / "v1"));
+  }
 }
