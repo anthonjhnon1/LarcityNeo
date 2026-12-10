@@ -258,7 +258,7 @@ using Command = std::variant<Read, Status>;
 
 // Priority weights per class (low, normal, high and real-time), as the
 // console's: about 10x per level, counted against request sizes.
-constexpr u64 kCost[3] = {100, 10, 1};
+constexpr u64 kCost[detail::kPriorityClasses] = {1000, 100, 10, 1};
 // The console's default staging buffer.
 constexpr u64 kStaging = u64{32} << 20;
 
@@ -372,9 +372,9 @@ struct Lanes {
   std::optional<BlockedWinner> blocked;
   // Weighted round robin: each class's virtual time (bytes x cost), and the
   // time of the last start; within a class, the lane clock of the last start.
-  u64 clock[3] = {};
+  u64 clock[detail::kPriorityClasses] = {};
   u64 now = 0;
-  u64 lane_now[3] = {};
+  u64 lane_now[detail::kPriorityClasses] = {};
 
   // Starts the next read of the class with the least virtual time, from its
   // lane that has started the fewest bytes, if the staging buffer has room

@@ -734,3 +734,28 @@ TEST(dstorage_store_stops_adding_at_its_entry_limit) {
   CHECK(usual.entries() == 8);
   CHECK(usual.append(file, fake_request(0x300000, payload.size()), payload) == Outcome::Stored);
 }
+
+// dstorage.rs `queue_priority_preserves_all_four_console_classes` and
+// `realtime_lane_has_its_own_virtual_clock_after_high_starts` (upstream #4014).
+TEST(dstorage_realtime_priority_is_a_class_of_its_own) {
+  CHECK(dd::class_of(-1) == 0 && dd::class_of(0) == 1 && dd::class_of(1) == 2 && dd::class_of(2) == 3);
+  CHECK(dd::class_of(-100) == 0 && dd::class_of(100) == 3);
+  dd::TestLanes lanes(32 * kMiB);
+  lanes.add_lane(1, 1, 8);
+  lanes.add_lane(2, 1, 8);
+  lanes.add_lane(3, 2, 8);
+  lanes.push_read(1, 1 << 20);
+  lanes.push_read(2, 1 << 20);
+  lanes.push_read(3, 1 << 20);
+  // The first high request ties at virtual time zero and starts first. Once
+  // high's class clock has moved, real-time starts before the other high
+  // lane; with three classes the two were one.
+  const auto high = lanes.start();
+  REQUIRE(high.has_value());
+  CHECK(high->lane == 1);
+  lanes.finish(high->handle);
+  const auto realtime = lanes.start();
+  REQUIRE(realtime.has_value());
+  CHECK(realtime->lane == 3);
+  lanes.finish(realtime->handle);
+}

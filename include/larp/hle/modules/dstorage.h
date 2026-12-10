@@ -133,9 +133,12 @@ inline constexpr usize kMaxHolBypass = 4;
 // up to 32, 16 up to 64, 24 above, 8 if unknown) and `parallelism` threads.
 [[nodiscard]] usize memory_cap(std::optional<u64> ram_gib) noexcept;
 [[nodiscard]] usize workers_for(std::optional<u64> ram_gib, usize parallelism) noexcept;
-// The queue class of a priority (-1 low ... 1 high and above).
+// The queue classes: low, normal, high and real-time, as the console's.
+inline constexpr usize kPriorityClasses = 4;
+// The queue class of a priority (-1 low ... 2 real-time and above). Real-time
+// is a class of its own (upstream #4014), not one with high.
 [[nodiscard]] inline usize class_of(i8 priority) noexcept {
-  return static_cast<usize>((priority < -1 ? -1 : priority > 1 ? 1 : priority) + 1);
+  return static_cast<usize>((priority < -1 ? -1 : priority > 2 ? 2 : priority) + 1);
 }
 
 // For tests. The queue's method table; a scheduler's lanes of their own (no
