@@ -40,3 +40,7 @@ upstream/0121-rt-update-checks-barriers-5464.patch
 upstream/0122-shadow-retire-outside-lock-5470.patch
 # #5473 (Cache: none): a stream pipeline's shader bytecode read unaligned.
 upstream/0123-stream-bytecode-unaligned-5473.patch
+# #5488 (Cache: none): the same change as the release line's.
+upstream/0124-shifts-keep-buffer-5488.patch
+# #5484 (adapted for this line, Cache: none): the release line's upstream/0125.
+amd/0125-rt-copy-barriers-5484.patch
