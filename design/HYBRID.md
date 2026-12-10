@@ -429,6 +429,7 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0136-dxvk-nvidia-not-amd-3541` | #3541, `c64d77b3` | under Wine, an NVIDIA card DXVK reports with AMD's vendor id got AMD's breakable-glass prepass workaround (the prepass left out); a card is AMD only if its description does not name NVIDIA. In both series | none |
 | `0137-frame-cap-live-change-3556` | #3556 `8a3e1714`, #3563 `f93e8f74` | a frame-rate cap changed in F10 kept the old pacing until a restart, as the title goes on asking for its old interval; the clock now paces by the cap the settings apply (passed from C++ through `larp_rs_frame_setting_rate`). Release line only: the AMD line has `frame::setting_rate` | none |
 | `0138-interface-bars-ultrawide-1266` | #1266 `a15a7278`, #2668 `3e01edd8` | on native ultrawide output the interface's cinematic bars stopped at the 16:9 edges; the plane is drawn full width and only its opaque black edge rows are carried to the sides (16:10 crops). Both lines | none |
+| `0139-wine-blobs-off-keeps-vkd3d-cache-732` | #732 `edfac308` | under Wine, `LARP_PIPELINE_BLOBS=0` also turned vkd3d-proton's own shader cache off; it now stays on. Both lines | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again

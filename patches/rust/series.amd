@@ -68,3 +68,5 @@ upstream/0136-dxvk-nvidia-not-amd-3541.patch
 # #3556 (0137) is not on this line: its frame.rs has frame::setting_rate for this.
 # #1266 / #2668 (Cache: none): the interface's cinematic bars across native ultrawide output.
 upstream/0138-interface-bars-ultrawide-1266.patch
+# #732 (Cache: none): under Wine, LARP_PIPELINE_BLOBS=0 keeps vkd3d-proton's own cache.
+upstream/0139-wine-blobs-off-keeps-vkd3d-cache-732.patch

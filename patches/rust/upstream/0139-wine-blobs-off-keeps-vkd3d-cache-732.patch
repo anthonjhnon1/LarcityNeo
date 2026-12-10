@@ -1,0 +1,61 @@
+Upstream larp fix carried by Neo: under Wine, LARP_PIPELINE_BLOBS=0 keeps vkd3d-proton's own shader cache (#732)
+
+Purpose: prepare_host() appended pipeline_library_app_cache to VKD3D_CONFIG whenever a pipeline cache directory was set under Wine, even when LARP_PIPELINE_BLOBS=0 turned off larp's own blob store, so Linux and Proton players who turned the blobs off ran with both caches off (vkd3d-proton wrote 0 bytes to VKD3D_SHADER_CACHE_PATH) and compiled every pipeline again each start. The flag is now added only while the blob store is on, through a unit-tested helper. Native Windows is untouched.
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: none.
+Cache: none (pipeline/blobs.rs is not in the shader cache key; under Wine with LARP_PIPELINE_BLOBS=0, vkd3d-proton's own cache is used again).
+Measured: Upstream: its unit test. Here: applies in series order on both lines, `cargo check -p larp-gpu` clean, the whole larp-gpu suite passes (release 552, AMD 457); not run under Wine.
+Upstream: larpcity/larp edfac308 (#732), made with `git diff -U1` on the patched tree.
+Applies-to: release 06c7b857 and AMD 15c6efcd, in the order of series.release and series.amd.
+Moves-to-C++: when pipeline/blobs.rs's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/pipeline/blobs.rs b/crates/larp-gpu/src/pipeline/blobs.rs
+index e31b2341..896f91a0 100644
+--- a/crates/larp-gpu/src/pipeline/blobs.rs
++++ b/crates/larp-gpu/src/pipeline/blobs.rs
+@@ -337,2 +337,12 @@ const APP_CACHE: &str = "pipeline_library_app_cache";
+ /// device is made, from this process's environment.
++fn vkd3d_app_cache_config(has_dir: bool, on_wine: bool, blobs_enabled: bool, existing: &str) -> Option<String> {
++    if !has_dir || !on_wine || !blobs_enabled {
++        return None;
++    }
++    if existing.split([',', ';']).any(|o| o.trim() == APP_CACHE) {
++        return None;
++    }
++    Some(if existing.trim().is_empty() { APP_CACHE.to_owned() } else { format!("{existing},{APP_CACHE}") })
++}
++
+ pub(crate) fn prepare_host() {
+@@ -341,7 +351,6 @@ pub(crate) fn prepare_host() {
+     }
+-    let config = std::env::var("VKD3D_CONFIG").unwrap_or_default();
+-    if config.split([',', ';']).any(|o| o.trim() == APP_CACHE) {
++    let existing = std::env::var("VKD3D_CONFIG").unwrap_or_default();
++    let Some(config) = vkd3d_app_cache_config(true, true, blobs_on(), &existing) else {
+         return;
+-    }
+-    let config = if config.trim().is_empty() { APP_CACHE.to_owned() } else { format!("{config},{APP_CACHE}") };
++    };
+     // SAFETY: on Windows the standard library sets the variable under its
+diff --git a/crates/larp-gpu/src/pipeline/blobs/tests.rs b/crates/larp-gpu/src/pipeline/blobs/tests.rs
+index 5a031a87..c89ecdfa 100644
+--- a/crates/larp-gpu/src/pipeline/blobs/tests.rs
++++ b/crates/larp-gpu/src/pipeline/blobs/tests.rs
+@@ -495,2 +495,16 @@ fn pipeline_blobs_switch_turns_off_only_on_zero_or_off() {
+ 
++#[test]
++fn prepare_host_skips_vkd3d_app_cache_when_blobs_are_off() {
++    assert_eq!(vkd3d_app_cache_config(true, true, false, ""), None);
++    assert_eq!(vkd3d_app_cache_config(true, true, false, "no_descriptor_heap"), None);
++    assert_eq!(vkd3d_app_cache_config(false, true, true, ""), None);
++    assert_eq!(vkd3d_app_cache_config(true, false, true, ""), None);
++    assert_eq!(vkd3d_app_cache_config(true, true, true, ""), Some(APP_CACHE.to_owned()));
++    assert_eq!(
++        vkd3d_app_cache_config(true, true, true, "no_descriptor_heap"),
++        Some(format!("no_descriptor_heap,{APP_CACHE}"))
++    );
++    assert_eq!(vkd3d_app_cache_config(true, true, true, "no_descriptor_heap,pipeline_library_app_cache"), None);
++}
++
+ /// The only user of [`in_play`] among the tests, so no other test writes
