@@ -30,3 +30,5 @@ amd/0113-buffer-view-formats-4179.patch
 amd/0114-pipeline-cache-sync-4355.patch
 # #5122 (Cache: none): the same change as the release line's.
 upstream/0118-relay-reference-stored-only-5122.patch
+# #4499 (adapted for this line, Cache: none): the release line's upstream/0119.
+amd/0119-commit-headroom-guarded-builds-4499.patch

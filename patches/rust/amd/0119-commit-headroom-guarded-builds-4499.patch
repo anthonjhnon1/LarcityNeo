@@ -1,0 +1,108 @@
+Upstream larp fix carried by Neo: commit headroom sampled on guarded pipeline completions (#4499)
+
+Purpose: Graphics pipelines kept resident beyond what draws ask for (drawn before, quad mask variants, the world's load, Neo's made-ahead ones) are kept only while Windows commit headroom is not low, and the headroom was sampled every 64th build counted by one counter of all graphics builds. Ordinary draws took most of its slots, so the sample could be skipped for a long run and pipelines went on being kept while commit ran low. The guarded builds now have a counter of their own, sampled every 64th, and a pause found while the driver built one also releases it at completion (a draw that asked for it still wins under the queue lock).
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: none; under low commit headroom fewer speculative pipelines stay resident, as the guard intends.
+Cache: none (crates/larp-gpu/src/pipeline/make.rs is not in the shader cache key).
+Measured: Upstream: its unit test (guarded_pipeline_completions_sample_even_with_interleaved_demand_and_honor_a_pause). Here: applies in series order, `cargo check -p larp-gpu` clean, the pipeline::make tests pass (upstream's among them); not run in-game.
+Upstream: larpcity/larp #4499, commit 8f49177b. Adapted: common/0001 (pipelines ahead) changes the lines it rewrites, so its two hunks there were made by hand on the patched copy with `-U1`: Neo's made_ahead (already under the guard through ahead::keeps) is one of the guarded kinds, uses the same commit_low sample, and is still left out of WORLD_LOAD_KEPT. On this line a compute pipeline is always kept only when not deferred (`compute && !defer_compute`), as its own patch has it.
+Applies-to: amd 15c6efcd, in the order of series.amd (after its whole series). The release line has upstream/0119.
+Moves-to-C++: when the pipeline module's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index e84bb1a9..5116d69c 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -204,2 +204,4 @@ impl Pending {
+         let keep_drawn = !compute && keep_drawn_pipeline(&self.key);
++        // Loading draw history for the first time can publish a commit pause.
++        let commit_low = DRAWN_COMMIT_LOW.load(Ordering::Relaxed);
+         // A quad mask variant is kept once made, under the same commit
+@@ -210,3 +212,3 @@ impl Pending {
+         // shows (dithered clouds flickering).
+-        let keep_quad = !compute && keeps_quad_variant(self.base.is_some(), DRAWN_COMMIT_LOW.load(Ordering::Relaxed));
++        let keep_quad = !compute && keeps_quad_variant(self.base.is_some(), commit_low);
+         // One the title created during its world's load (`LARP_KEEP_WORLD_LOAD`)
+@@ -215,6 +217,7 @@ impl Pending {
+         // Neo: one made ahead by `ahead`'s own threads is kept as one of the world's load is.
+-        let made_ahead = ahead::keeps(compute, DRAWN_COMMIT_LOW.load(Ordering::Relaxed));
+-        let world = made_ahead || !compute
+-            && kept_under_commit_guard(self.world.load(Ordering::Relaxed), DRAWN_COMMIT_LOW.load(Ordering::Relaxed));
+-        let keep_resident = (compute && !defer_compute) || keep_quad || keep_graphics_pipelines() || keep_drawn || world;
++        let made_ahead = ahead::keeps(compute, commit_low);
++        let world = made_ahead || !compute && kept_under_commit_guard(self.world.load(Ordering::Relaxed), commit_low);
++        let always_keep = (compute && !defer_compute) || keep_graphics_pipelines();
++        let guarded = keep_drawn || keep_quad || world;
++        let keep_resident = always_keep || kept_under_commit_guard(guarded, commit_low);
+         let warming = self.needs_blob_only(keep_resident);
+@@ -275,4 +278,9 @@ impl Pending {
+         };
+-        if made.is_none() || !self.release_if_unasked(keep_resident) {
+-            if world && !made_ahead && made.is_some() {
++        // A worker or the progress thread can pause retention while the driver builds.
++        // A draw that asked meanwhile still wins under the queue lock in release_if_unasked.
++        let keep_finished = always_keep
++            || (made.is_some()
++                && retain_built_graphics(guarded, &GUARDED_BUILDS, &DRAWN_COMMIT_LOW, refresh_drawn_commit_guard));
++        if made.is_none() || !self.release_if_unasked(keep_finished) {
++            if world && !made_ahead && keep_finished && made.is_some() {
+                 WORLD_LOAD_KEPT.fetch_add(1, Ordering::Relaxed);
+@@ -280,6 +288,3 @@ impl Pending {
+             let kept = if compute { &KEPT_COMPUTE } else { &KEPT_FOR_DRAWS };
+-            let prev = kept.fetch_add(u64::from(made.is_some()), Ordering::Relaxed);
+-            if (keep_drawn || keep_quad || world) && made.is_some() && (prev + 1).is_multiple_of(DRAWN_COMMIT_CHECK_STRIDE) {
+-                refresh_drawn_commit_guard();
+-            }
++            kept.fetch_add(u64::from(made.is_some()), Ordering::Relaxed);
+             let _ = self.made.set(made);
+@@ -447,2 +452,3 @@ const COMMIT_SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
+ 
++static GUARDED_BUILDS: AtomicU64 = AtomicU64::new(0);
+ static DRAWN_COMMIT_LOW: AtomicBool = AtomicBool::new(false);
+@@ -470,2 +476,20 @@ fn drawn_commit_headroom_low(headroom_bytes: u64) -> bool {
+ 
++/// Count only candidates subject to the commit guard. An ordinary draw on every
++/// stride boundary of the overall graphics counter used to suppress every sample.
++fn retain_built_graphics(
++    guarded: bool,
++    builds: &AtomicU64,
++    low: &AtomicBool,
++    refresh: impl FnOnce(),
++) -> bool {
++    if !guarded || low.load(Ordering::Relaxed) {
++        return false;
++    }
++    let previous = builds.fetch_add(1, Ordering::Relaxed);
++    if previous % DRAWN_COMMIT_CHECK_STRIDE == DRAWN_COMMIT_CHECK_STRIDE - 1 {
++        refresh();
++    }
++    !low.load(Ordering::Relaxed)
++}
++
+ fn refresh_drawn_commit_guard() {
+@@ -3046,2 +3070,24 @@ mod tests {
+ 
++    #[test]
++    fn guarded_pipeline_completions_sample_even_with_interleaved_demand_and_honor_a_pause() {
++        let builds = AtomicU64::new(0);
++        let low = AtomicBool::new(false);
++        // Guarded builds take the odd slots, ordinary draws all even slots.
++        // The last guarded completion samples low headroom before retaining its PSO.
++        for i in 1..=DRAWN_COMMIT_CHECK_STRIDE {
++            let keep = retain_built_graphics(true, &builds, &low, || low.store(true, Ordering::Relaxed));
++            assert_eq!(keep, i < DRAWN_COMMIT_CHECK_STRIDE);
++            assert!(!retain_built_graphics(false, &builds, &low, || panic!("ordinary draw sampled")));
++        }
++        assert_eq!(builds.load(Ordering::Relaxed), DRAWN_COMMIT_CHECK_STRIDE);
++
++        // A second speculative build already in flight sees the pause at completion.
++        let keep = retain_built_graphics(true, &builds, &low, || panic!("already paused"));
++        let unasked = pending("pixel", "background");
++        assert!(unasked.release_if_unasked(keep));
++        let demanded = pending("pixel", "a draw asked during the build");
++        demanded.asked.store(1, Ordering::Relaxed);
++        assert!(!demanded.release_if_unasked(keep));
++    }
++
+     #[test]

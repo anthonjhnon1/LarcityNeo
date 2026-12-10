@@ -409,6 +409,7 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0116-rectangles-vertex-range-u64` (adapted) | `fab4a9d7` | `State::rectangles` added `first + count` in u32 before widening: a wrapped range passed the bound and the GPU was given vertices past the buffer; now added in u64 and the product checked. The AMD line has the same change as `amd/0116` | none |
 | `0117-rect-f16-ties-to-even-5323` | #5323, `d7af4569` | the fourth corner of an expanded rectangle in a 16-bit float format was rounded half away from zero and a NaN became infinity; now ties-to-even and a quiet NaN, as the card converts. In both series (the file is the same in both) | none |
 | `0118-relay-reference-stored-only-5122` | #5122, `cdaa2a70` | a run of shader writes whose store into title memory failed was still taken into the relay's reference, so the write was lost; the reference now takes only the runs stored. In both series | none |
+| `0119-commit-headroom-guarded-builds-4499` | #4499, `8f49177b` | the Windows commit guard on speculatively kept pipelines was sampled on a counter ordinary draws filled, so it could go unsampled while commit ran low; guarded builds now have their own counter, and a pause found during a build releases it. Adapted to `common/0001`; the AMD line has `amd/0119` | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again
