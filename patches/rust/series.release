@@ -51,6 +51,10 @@ upstream/0123-stream-bytecode-unaligned-5473.patch
 upstream/0124-shifts-keep-buffer-5488.patch
 # #5484 (Cache: none): barriers on the destination and positions pool before a ray-tracing structure copy.
 upstream/0125-rt-copy-barriers-5484.patch
+# #5522 (Cache: none): typed buffer views reach 4 KiB past their last element (open-sky fog and clouds).
+upstream/0126-typed-views-past-last-element-5522.patch
+# #5507 (Cache: none): cross-queue ray-tracing writes ordered against ray-tracing reads and writes.
+upstream/0127-rt-cross-queue-order-5507.patch
 
 # Open (not merged) upstream changes, each OFF behind a switch until it is gated here. Only those whose
 # code is exactly the release's while the switch is off; the others are in series.release-open-extra.

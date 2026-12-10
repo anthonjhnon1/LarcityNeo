@@ -416,6 +416,8 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0123-stream-bytecode-unaligned-5473` | #5473, `e221ce2a` | `create_stream` read a shader subobject's bytecode through a reference the title's stream need not align (undefined behaviour); now read unaligned. In both series | none |
 | `0124-shifts-keep-buffer-5488` | #5488, `e40a9ebf` | a host view heap's shift table was mapped from a buffer only the heap owned, so a clone of its handle (`stage::REGION`) could write into released memory; the table now owns its buffer. In both series | none |
 | `0125-rt-copy-barriers-5484` | #5484, `7d8c67e1` | a ray-tracing structure copy had a UAV barrier on its source only; its destination and the positions pool now get one too. The AMD line has `amd/0125` (adapted) | none |
+| `0126-typed-views-past-last-element-5522` | #5522, `e9ff69c1` | the console lets a typed buffer access run past the view's last element; the fog's ray-tile list does in open sky, and on the host those writes were dropped, leaving stale fog and clouds. Views now reach 4 KiB past their last element within their copy. In both series | none |
+| `0127-rt-cross-queue-order-5507` | #5507, `06f513b8` | ray-tracing structure writes on one queue were not ordered against ray-tracing reads on the other; submissions with ray-tracing work now wait for the other queue's. The AMD line has `amd/0127` (adapted) | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again

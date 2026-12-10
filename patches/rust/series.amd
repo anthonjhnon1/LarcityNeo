@@ -44,3 +44,7 @@ upstream/0123-stream-bytecode-unaligned-5473.patch
 upstream/0124-shifts-keep-buffer-5488.patch
 # #5484 (adapted for this line, Cache: none): the release line's upstream/0125.
 amd/0125-rt-copy-barriers-5484.patch
+# #5522 (Cache: none): the same change as the release line's.
+upstream/0126-typed-views-past-last-element-5522.patch
+# #5507 (adapted for this line, Cache: none): the release line's upstream/0127.
+amd/0127-rt-cross-queue-order-5507.patch
