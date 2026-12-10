@@ -478,9 +478,14 @@ std::optional<bool> wants_dark(ThemeMode mode, std::optional<u32> apps_use_light
 
 }  // namespace detail
 
+namespace {
+std::atomic<bool> g_ending{false};
+}  // namespace
+
+bool title_ending() noexcept { return g_ending.load(std::memory_order_acquire); }
+
 void end_title(std::string_view why, std::function<void()> then) {
-  static std::atomic<bool> ending_now{false};
-  if (ending_now.exchange(true)) return;
+  if (g_ending.exchange(true, std::memory_order_acq_rel)) return;
   LARP_LOG(Info, "hle", "title: constraining then suspending", log_arg("why", why));
   auto ending = std::make_shared<Ending>();
   ending->then = std::move(then);

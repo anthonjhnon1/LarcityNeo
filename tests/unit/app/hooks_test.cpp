@@ -8,9 +8,21 @@
 
 #include "../../../apps/larp/hooks.h"
 #include "check.h"
+#include "larp/hle/modules/lifecycle.h"
 
 using namespace larp;
 namespace hooks = larp::app::title_hooks;
+
+// Upstream 948acdd9 (#4447): the output's changes are said, but not at the end.
+TEST(hooks_audio_output_changes_not_said_while_ending) {
+  using hooks::detail::audio_change_reported;
+  CHECK(audio_change_reported(false, true, false));
+  CHECK(audio_change_reported(true, false, false));
+  CHECK(!audio_change_reported(true, true, false));
+  CHECK(!audio_change_reported(false, true, true));
+  CHECK(!audio_change_reported(true, false, true));
+  CHECK(!hle::lifecycle::title_ending());
+}
 
 TEST(hooks_ui_pool) {
   // hooks.rs `ui_pool_matches_known_console_and_1440p_sizes`.

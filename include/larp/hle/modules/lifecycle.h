@@ -44,6 +44,10 @@ void* CreateWindowExA(u32 ex_style, const char* cls, const char* name, u32 style
 // nothing. `why` must outlive the call (a literal).
 void end_title(std::string_view why, std::function<void()> then);
 
+// Whether the final shutdown has started (`end_title`), the title's suspend
+// routines included (upstream 948acdd9).
+[[nodiscard]] bool title_ending() noexcept;
+
 // Starts `larp` again with `args` (after the title has suspended); the new
 // process waits until this one has ended.
 void relaunch(std::vector<std::wstring> args);

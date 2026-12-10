@@ -31,6 +31,7 @@
 #include <mutex>
 
 #include "larp/core/hash.h"
+#include "larp/hle/modules/lifecycle.h"
 #include "larp/hle/modules/dstorage.h"
 #include "larp/hle/modules/xmem.h"
 #include "larp/hle/rainrange.h"
@@ -104,11 +105,13 @@ std::atomic<bool> g_audio_no_output{false};
 void audio_output_mode(callhook::Regs* regs) {
   const bool on = (regs->rdx & 0xFF) != 0;
   const bool was = g_audio_no_output.exchange(on, std::memory_order_relaxed);
-  if (on && !was) {
+  // The title's suspend at the end lets its output go: not worth a warning
+  // (#75, upstream 948acdd9).
+  if (detail::audio_change_reported(was, on, hle::lifecycle::title_ending()) && on) {
     say(Level::Warn,
         "audio: the title found no audio output it could use and runs without sound (it may stay silent until the "
         "playback device changes or the game restarts)");
-  } else if (!on && was) {
+  } else if (detail::audio_change_reported(was, on, hle::lifecycle::title_ending())) {
     say(Level::Info, "audio: the title has an output again");
   }
 }
