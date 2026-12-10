@@ -39,6 +39,10 @@ upstream/0117-rect-f16-ties-to-even-5323.patch
 upstream/0118-relay-reference-stored-only-5122.patch
 # #4499 (adapted to common/0001, Cache: none): commit headroom sampled on guarded pipeline completions.
 upstream/0119-commit-headroom-guarded-builds-4499.patch
+# #5466 (Cache: none): a read lock's unlock leaves an open write lock alone.
+upstream/0120-wcheap-read-unlock-5466.patch
+# #5464 (Cache: none): ray-tracing updates checked for compatibility; overlapping builds get a barrier.
+upstream/0121-rt-update-checks-barriers-5464.patch
 
 # Open (not merged) upstream changes, each OFF behind a switch until it is gated here. Only those whose
 # code is exactly the release's while the switch is off; the others are in series.release-open-extra.

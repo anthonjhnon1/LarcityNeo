@@ -6,16 +6,15 @@ Switch: LARP_NEO_RT_COUNTS_ON_CARD=1, default OFF (Neo's switch; upstream has no
 Quality: none expected (counters nothing reads in this build); unverified here.
 Cache: none.
 Measured: Upstream: one compute pass 4.153 to 0.191 ms; graphics-queue GPU time 40.20 to 35.59 ms on a 16 GB card. Here: not measured; default OFF until its in-game gate. PENDING.
-Upstream: larpcity/larp #2335, OPEN (not merged) when taken on 2026-12-09, head 1da3c203, from `gh pr diff 2335`; its docs/ and apps/ hunks are left out (the bridge builds neither), and the switch is Neo's addition (marked `LarpCity Neo` in the code).
+Upstream: larpcity/larp #2335, OPEN (not merged) when taken on 2026-12-09, head 1da3c203, from `gh pr diff 2335`; its docs/ and apps/ hunks are left out (the bridge builds neither), and the switch is Neo's addition (marked `LarpCity Neo` in the code). Refreshed for upstream/0121 (#5464), which adds tests at the end of the same test module: its test now goes before 0121's; the code hunks are as before.
 Applies-to: release 06c7b857, in the order of its series (series.release, or series.release-open-extra after it). Not in series.amd.
 Moves-to-C++: dropped when upstream merges it and the pin moves, or when its module is ported.
 
 diff --git a/crates/larp-gpu/src/rt.rs b/crates/larp-gpu/src/rt.rs
-index b7991cd..58de326 100644
+index 281e42e5..57db8de7 100644
 --- a/crates/larp-gpu/src/rt.rs
 +++ b/crates/larp-gpu/src/rt.rs
-@@ -243,9 +243,28 @@ fn make_ready() -> Option<Ready> {
-     };
+@@ -244,7 +244,26 @@ fn make_ready() -> Option<Ready> {
      tracing::info!(mb = size >> 20, "host ray tracing: on, the triangles' positions are copied into a pool");
 -    let dwords = COUNTS_DWORDS;
 -    let (counts, data) = host.shared_buffer(crate::hostmem::Pool::RayTracing, u64::from(dwords) * 4)?;
@@ -46,16 +45,12 @@ index b7991cd..58de326 100644
 -    // SAFETY: the mapping of a buffer of that many bytes.
 -    unsafe { std::ptr::write_bytes(data, 0, dwords as usize * 4) };
      let empty = make_empty(host, &device)?;
-     // SAFETY: live buffers owned by `Ready` for the process lifetime.
-@@ -261,5 +280,5 @@ fn make_ready() -> Option<Ready> {
-         counts_gpu,
+@@ -262,3 +281,3 @@ fn make_ready() -> Option<Ready> {
          #[cfg(feature = "diagnostics")]
 -        counts_data: data as usize,
 +        counts_data,
          copies,
-     })
-@@ -312,4 +331,34 @@ const _: () = assert!(COUNT_DWORDS <= POSITION_COUNTS_AT);
- const COUNTS_DWORDS: u32 = POSITION_COUNTS_AT + POSITION_COUNTS;
+@@ -313,2 +332,32 @@ const COUNTS_DWORDS: u32 = POSITION_COUNTS_AT + POSITION_COUNTS;
  
 +/// Byte size of the counts buffer (`u252`).
 +const COUNTS_BYTES: u64 = (COUNTS_DWORDS as u64) * 4;
@@ -88,11 +83,8 @@ index b7991cd..58de326 100644
 +}
 +
  // ---- the pool ----
+@@ -5344,2 +5393,24 @@ mod live_parts_tests {
  
-@@ -5234,3 +5283,25 @@ mod live_parts_tests {
-         assert!(unsafe { blob.GetBufferSize() } > 0);
-     }
-+
 +    #[test]
 +    fn counts_buffer_uses_device_local_vram_without_diagnostics_and_covers_all_slots() {
 +        use super::{
@@ -114,4 +106,5 @@ index b7991cd..58de326 100644
 +        assert!(COUNTS_BYTES >= 34000 + u64::from(POSITION_COUNTS) * 4);
 +        assert_eq!(POSITION_COUNTS_AT * 4, 34000);
 +    }
- }
++
+     #[test]
