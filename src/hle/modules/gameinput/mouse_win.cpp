@@ -733,7 +733,7 @@ u32 eval_buttons(const Bindings& cfg, std::span<const KeyState> keys, u32 mb, bo
     return contains(cfg.focus, vk) || (handbrake_active && cfg.handbrake == vk) ||
            (direct_active && cfg.right_stick_mouse == vk) || cfg.left_trigger == vk || cfg.right_trigger == vk ||
            contains(cfg.walk, vk) || contains(cfg.left_drag, vk) || contains(cfg.right_drag, vk) ||
-           (in_vehicle && vehicle_key(vk));
+           cfg.is_move_key(vk) || (in_vehicle && vehicle_key(vk));
   };
   if ((mb & BUTTON_MIDDLE) != 0 && !mouse_claimed(0x04)) buttons |= RIGHT_STICK;
   if ((mb & BUTTON_X1) != 0 && !mouse_claimed(0x05)) buttons |= LEFT_SHOULDER;

@@ -107,6 +107,14 @@ TEST(prompts_a_device_path_names_a_playstation_pad_by_its_ids) {
 
 // ---- bound_keys_of ----
 
+// Upstream ebc98d2b: a mouse button on a move key is that key's in the
+// prompts, not its default pad button's.
+TEST(prompts_a_mouse_button_on_a_move_key_is_only_that_keys) {
+  const Bound bound = controls::bound_keys_of(controls::build(controls::parse_ini("move_up = W, Mouse4\n")));
+  CHECK(!std::ranges::contains(keys_of(bound, PadControl::LeftShoulder), u8{0x05}));
+  CHECK((keys_of(bound, PadControl::LeftStickUp) == Keys{'W', 0x05}));
+}
+
 TEST(prompts_get_the_keys_that_drive_each_control) {
   // The built-in layout (a file that names no key).
   const Bound bound = controls::bound_keys_of(controls::build(controls::Entries{}));

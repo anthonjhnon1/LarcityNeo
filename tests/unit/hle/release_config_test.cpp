@@ -541,6 +541,17 @@ TEST(release_controls_into_the_pad) {
   CHECK(controls::resolve(off, mnk_env).enabled);
 }
 
+// Upstream ebc98d2b: mouse_button_on_a_move_key_skips_its_default_pad_button
+TEST(release_mouse_button_on_a_move_key_skips_its_default_pad_button) {
+  namespace md = gi::mouse::detail;
+  const controls::Keys cfg = controls::build(controls::parse_ini("move_up = W, Mouse4\n"));
+  CHECK((cfg.move_up == std::vector<u8>{'W', 0x05}));
+  CHECK((md::eval_buttons(cfg, {}, md::BUTTON_X1, false, false, false) & gi::LEFT_SHOULDER) == 0);
+  CHECK((md::eval_buttons(cfg, {}, md::BUTTON_X1, true, false, false) & gi::LEFT_SHOULDER) == 0);
+  CHECK(md::any_bound_vk_held({}, md::BUTTON_X1, cfg.move_up));
+  // The key-cap prompts: tests/unit/apps/prompts_test.cpp.
+}
+
 TEST(release_controls_places) {
   const Path settings = Path(L"D:\\Larp\\data\\7952987A\\settings.ini");
   const auto places = controls::candidates(Path(L"E:\\mine.ini"), Path(L"D:\\Larp\\bin\\larp.exe"),

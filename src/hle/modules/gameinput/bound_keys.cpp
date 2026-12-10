@@ -32,7 +32,8 @@ std::vector<std::pair<pad::PadControl, std::vector<u8>>> bound_keys_of(const Key
   };
   const auto mouse_claimed = [&](u8 vk) {
     return std::ranges::any_of(cfg.buttons, [vk](const std::pair<u8, u32>& b) { return b.first == vk; }) ||
-           has(cfg.focus, vk) || has(cfg.walk, vk) || has(cfg.left_drag, vk) || has(cfg.right_drag, vk);
+           has(cfg.focus, vk) || has(cfg.walk, vk) || has(cfg.left_drag, vk) || has(cfg.right_drag, vk) ||
+           cfg.is_move_key(vk);
   };
   const auto then_mouse = [&](std::vector<u8> first, u8 vk) {
     if (mouse_claimed(vk)) return first;

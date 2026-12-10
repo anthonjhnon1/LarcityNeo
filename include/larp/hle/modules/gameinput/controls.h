@@ -27,6 +27,7 @@
 // `reset_defaults`; the menu is not ported).
 #pragma once
 
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <span>
@@ -91,6 +92,17 @@ struct Keys {
   FlightBinds flight;
 
   friend bool operator==(const Keys&, const Keys&) = default;
+
+  /// Whether `vk` is one of the four movement keys, so a mouse button bound
+  /// there does only that and not its default pad button (upstream ebc98d2b).
+  [[nodiscard]] bool is_move_key(u8 vk) const noexcept {
+    for (const std::vector<u8>* v : {&move_up, &move_down, &move_left, &move_right}) {
+      for (const u8 k : *v) {
+        if (k == vk) return true;
+      }
+    }
+    return false;
+  }
 };
 
 /// The bindings of `entries`, each key at its built-in default where the
