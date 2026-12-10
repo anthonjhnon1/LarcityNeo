@@ -7,6 +7,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "larp/core/base.h"
@@ -43,6 +44,26 @@ struct Row {
 [[nodiscard]] std::vector<Row> rows();
 // attached() without registering the process-exit detach.
 void mark_attached(uptr base) noexcept;
+
+// Process exit's thread walk (upstream #5543) keeps at most this many
+// thread ids, and ends this many threads a round, all on the stack.
+inline constexpr usize kMaxTrackedThreads = 2048;
+inline constexpr usize kMaxThreadBatch = 256;
+
+// [base, end) of an image.
+struct Span {
+  uptr base;
+  uptr end;
+  friend bool operator==(const Span&, const Span&) = default;
+};
+[[nodiscard]] constexpr bool in_span(uptr at, std::optional<Span> span) noexcept {
+  return span && at >= span->base && at < span->end;
+}
+// An image's range from its headers (`SizeOfImage`); none for headers that
+// are not a PE32 or PE32+ one.
+[[nodiscard]] std::optional<Span> pe_image_span(uptr base, std::span<const u8> headers) noexcept;
+// ntdll.dll's range in this process.
+[[nodiscard]] std::optional<Span> ntdll_span() noexcept;
 
 }  // namespace detail
 

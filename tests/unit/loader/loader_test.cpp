@@ -534,3 +534,50 @@ TEST(replay_passes_use_the_count_captured_by_begin) {
   replay::replay_for({});
   CHECK(replay::detail::snapshot_added_count() == 0);
 }
+
+// Upstream #5543 (threads.rs `pe_image_span_parses_pe32_and_pe32_plus_and_rejects_malformed`,
+// `ntdll_span_covers_ntdll_exports_and_excludes_exe_code`): process exit's
+// thread walk finds ntdll's range from its headers, before any thread ends.
+namespace {
+std::array<u8, 256> synthetic_pe(u16 magic, u32 size_of_image) {
+  std::array<u8, 256> b{};
+  const auto put = [&](usize at, u32 v, usize n) {
+    for (usize i = 0; i < n; ++i) b[at + i] = static_cast<u8>((v >> (8 * i)) & 0xff);
+  };
+  put(0, 0x5A4D, 2);
+  put(0x3C, 0x40, 4);
+  put(0x40, 0x4550, 4);
+  put(0x40 + 24, magic, 2);
+  put(0x40 + 24 + 56, size_of_image, 4);
+  return b;
+}
+}  // namespace
+
+TEST(threads_exit_walk_finds_image_ranges_from_headers) {
+  using threads::detail::pe_image_span;
+  using threads::detail::Span;
+  const auto pe64 = synthetic_pe(0x20B, 0x20'0000);
+  CHECK(pe_image_span(0x7ff8'0000'0000, pe64) == std::optional<Span>(Span{0x7ff8'0000'0000, 0x7ff8'0020'0000}));
+  const auto pe32 = synthetic_pe(0x10B, 0x10'0000);
+  CHECK(pe_image_span(0x1000'0000, pe32) == std::optional<Span>(Span{0x1000'0000, 0x1010'0000}));
+  auto bad_mz = pe64;
+  bad_mz[0] = 0;
+  CHECK(!pe_image_span(0x1000, bad_mz));
+  auto bad_pe = pe64;
+  bad_pe[0x40] = 0;
+  CHECK(!pe_image_span(0x1000, bad_pe));
+  CHECK(!pe_image_span(0x1000, synthetic_pe(0x9999, 0x1000)));
+  CHECK(!pe_image_span(0x1000, synthetic_pe(0x20B, 0)));
+  CHECK(!pe_image_span(~uptr{0} - 0x100, pe64));
+  CHECK(!pe_image_span(0x1000, std::span<const u8>(pe64).first(32)));
+
+  const auto ntdll = threads::detail::ntdll_span();
+  REQUIRE(ntdll.has_value());
+  const HMODULE module = GetModuleHandleA("ntdll.dll");
+  CHECK(ntdll->base == reinterpret_cast<uptr>(module));
+  CHECK(ntdll->end > ntdll->base);
+  const auto proc = reinterpret_cast<uptr>(GetProcAddress(module, "NtQueryInformationThread"));
+  CHECK(threads::detail::in_span(proc, ntdll));
+  CHECK(!threads::detail::in_span(reinterpret_cast<uptr>(&synthetic_pe), ntdll));
+  CHECK(!threads::detail::in_span(ntdll->end, ntdll));
+}

@@ -8,10 +8,12 @@
 #include "larp/loader/threads.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <utility>
 
 #include <windows.h>
@@ -71,62 +73,149 @@ DWORD WINAPI watchdog_main(void*) {
   return 0;
 }
 
-// Whether `handle`'s start routine lies in the module named `module`
-// (null: our exe).
-bool starts_in(HANDLE handle, const char* module) noexcept {
+constexpr NTSTATUS kStatusNoMoreEntries = static_cast<NTSTATUS>(0x8000001Au);
+
+using NtGetNextThreadFn = NTSTATUS(NTAPI*)(HANDLE process, HANDLE thread, ACCESS_MASK access, ULONG attributes,
+                                           ULONG flags, PHANDLE next);
+
+// Thread ids already seen, on the stack: after `TerminateThread` a thread
+// that ended can hold the process heap's lock, so nothing here allocates.
+struct StackThreadSet {
+  std::array<u32, detail::kMaxTrackedThreads> ids{};
+  usize len = 0;
+
+  [[nodiscard]] bool contains(u32 id) const noexcept { return std::find(ids.begin(), ids.begin() + len, id) != ids.begin() + len; }
+  // False when already there or full.
+  bool insert(u32 id) noexcept {
+    if (contains(id) || len >= ids.size()) return false;
+    ids[len++] = id;
+    return true;
+  }
+};
+
+// Open handles of threads to end, on the stack.
+struct TargetHandles {
+  std::array<HANDLE, detail::kMaxThreadBatch> handles{};
+  usize len = 0;
+
+  TargetHandles() = default;
+  TargetHandles(const TargetHandles&) = delete;
+  TargetHandles& operator=(const TargetHandles&) = delete;
+  ~TargetHandles() {
+    for (usize i = 0; i < len; ++i) CloseHandle(handles[i]);
+  }
+  [[nodiscard]] bool empty() const noexcept { return len == 0; }
+  [[nodiscard]] bool full() const noexcept { return len >= handles.size(); }
+  void push(HANDLE h) noexcept {
+    if (!full()) handles[len++] = h;
+  }
+  void terminate_and_close() noexcept {
+    for (usize i = 0; i < len; ++i) {
+      TerminateThread(handles[i], 0);
+      CloseHandle(handles[i]);
+    }
+    len = 0;
+  }
+};
+
+// A thread's start routine (`ThreadQuerySetWin32StartAddress`); a system
+// call, no lock of ours or the loader's.
+std::optional<uptr> thread_start_address(HANDLE handle) noexcept {
   constexpr int kThreadQuerySetWin32StartAddress = 9;
   uptr start = 0;
   const NTSTATUS status =
       NtQueryInformationThread(handle, static_cast<THREADINFOCLASS>(kThreadQuerySetWin32StartAddress), &start,
                                static_cast<ULONG>(sizeof start), nullptr);
-  HMODULE found = nullptr;
-  // Looks up the module containing an address, taking no reference.
-  return status == 0 &&
-         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(start), &found) != 0 &&
-         found == GetModuleHandleA(module);
+  if (status != 0) return std::nullopt;
+  return start;
+}
+
+bool thread_in(HANDLE handle, std::optional<detail::Span> span) noexcept {
+  const auto start = thread_start_address(handle);
+  return start && detail::in_span(*start, span);
+}
+
+// Threads of this process not seen yet, through `NtGetNextThread` (no
+// snapshot buffer). False when the walk failed before finding any.
+bool collect_targets_nt(NtGetNextThreadFn nt_next, StackThreadSet& seen, std::optional<detail::Span> ntdll,
+                        TargetHandles& targets) noexcept {
+  const HANDLE process = GetCurrentProcess();
+  HANDLE cur = nullptr;
+  for (;;) {
+    HANDLE next = nullptr;
+    const NTSTATUS status = nt_next(process, cur, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &next);
+    if (cur != nullptr) CloseHandle(cur);
+    cur = nullptr;
+    if (status == kStatusNoMoreEntries) return true;
+    if (status < 0 || next == nullptr) return !targets.empty();
+    cur = next;
+    const DWORD id = GetThreadId(cur);
+    if (id == 0 || !seen.insert(id)) continue;
+    const HANDLE thread = OpenThread(THREAD_TERMINATE | THREAD_QUERY_INFORMATION, FALSE, id);
+    if (thread == nullptr) continue;
+    if (thread_in(thread, ntdll)) {
+      CloseHandle(thread);
+      continue;
+    }
+    targets.push(thread);
+    if (targets.full()) {
+      CloseHandle(cur);
+      return true;
+    }
+  }
+}
+
+// The same through a thread snapshot, when `NtGetNextThread` is missing or
+// failed.
+void collect_targets_snapshot(DWORD process, StackThreadSet& seen, std::optional<detail::Span> ntdll,
+                              TargetHandles& targets) noexcept {
+  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return;
+  THREADENTRY32 entry{};
+  entry.dwSize = static_cast<DWORD>(sizeof entry);
+  BOOL more = Thread32First(snapshot, &entry);
+  while (more) {
+    if (entry.th32OwnerProcessID == process && seen.insert(entry.th32ThreadID)) {
+      const HANDLE thread = OpenThread(THREAD_TERMINATE | THREAD_QUERY_INFORMATION, FALSE, entry.th32ThreadID);
+      if (thread != nullptr) {
+        if (thread_in(thread, ntdll)) {
+          CloseHandle(thread);
+        } else {
+          targets.push(thread);
+          if (targets.full()) break;
+        }
+      }
+    }
+    more = Thread32Next(snapshot, &entry);
+  }
+  CloseHandle(snapshot);
 }
 
 // Ends every thread of the process but this one and those in `keep` (and
 // the ones started while doing so), as `ExitProcess` does first; except the
 // system's thread-pool workers, which `TerminateThread` refuses (the process
 // fails fast) and which run no title code (no title image uses that pool).
+// ntdll's range and `NtGetNextThread` are found before any thread ends;
+// after that only stack storage and system calls are used, so a thread that
+// ended holding the heap's or the loader's lock does not stop this one
+// (upstream #5543: the vectors and `GetModuleHandleExW` here used to).
 void end_other_threads(std::span<const u32> keep) noexcept {
+  const HMODULE ntdll_module = GetModuleHandleA("ntdll.dll");
+  const std::optional<detail::Span> ntdll = detail::ntdll_span();
+  const auto nt_next = ntdll_module != nullptr
+                           ? reinterpret_cast<NtGetNextThreadFn>(
+                                 reinterpret_cast<void*>(GetProcAddress(ntdll_module, "NtGetNextThread")))
+                           : nullptr;
   const DWORD process = GetCurrentProcessId();
-  const DWORD me = GetCurrentThreadId();
-  std::vector<u32> ended;
+  StackThreadSet seen;
+  seen.insert(GetCurrentThreadId());
+  for (const u32 id : keep) seen.insert(id);
+  TargetHandles targets;
   for (;;) {
-    std::vector<u32> others;
-    {
-      const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-      if (snapshot == INVALID_HANDLE_VALUE) break;
-      THREADENTRY32 entry{};
-      entry.dwSize = static_cast<DWORD>(sizeof entry);
-      BOOL more = Thread32First(snapshot, &entry);
-      while (more) {
-        if (entry.th32OwnerProcessID == process && entry.th32ThreadID != me &&
-            std::find(keep.begin(), keep.end(), static_cast<u32>(entry.th32ThreadID)) == keep.end()) {
-          others.push_back(entry.th32ThreadID);
-        }
-        more = Thread32Next(snapshot, &entry);
-      }
-      CloseHandle(snapshot);
-    }
-    std::vector<u32> fresh;
-    for (const u32 id : others) {
-      if (std::find(ended.begin(), ended.end(), id) == ended.end()) {
-        ended.push_back(id);
-        fresh.push_back(id);
-      }
-    }
-    if (fresh.empty()) break;
-    for (const u32 id : fresh) {
-      const HANDLE handle = OpenThread(THREAD_TERMINATE | THREAD_QUERY_INFORMATION, FALSE, id);
-      if (handle != nullptr) {
-        if (!starts_in(handle, "ntdll.dll")) TerminateThread(handle, 0);
-        CloseHandle(handle);
-      }
-    }
+    const bool walked = nt_next != nullptr && collect_targets_nt(nt_next, seen, ntdll, targets);
+    if (!walked) collect_targets_snapshot(process, seen, ntdll, targets);
+    if (targets.empty()) break;
+    targets.terminate_and_close();
   }
 }
 
@@ -290,3 +379,40 @@ std::optional<bool> disable_thread_calls(uptr base) noexcept {
 }
 
 }  // namespace larp::threads
+
+namespace larp::threads::detail {
+
+std::optional<Span> pe_image_span(uptr base, std::span<const u8> headers) noexcept {
+  const auto u16_at = [&](usize at) -> std::optional<u16> {
+    if (at > headers.size() || headers.size() - at < 2) return std::nullopt;
+    return static_cast<u16>(headers[at] | (headers[at + 1] << 8));
+  };
+  const auto u32_at = [&](usize at) -> std::optional<u32> {
+    if (at > headers.size() || headers.size() - at < 4) return std::nullopt;
+    return static_cast<u32>(headers[at]) | (static_cast<u32>(headers[at + 1]) << 8) |
+           (static_cast<u32>(headers[at + 2]) << 16) | (static_cast<u32>(headers[at + 3]) << 24);
+  };
+  if (u16_at(0) != std::optional<u16>(0x5A4D)) return std::nullopt;
+  const auto pe = u32_at(0x3C);
+  if (!pe || u32_at(*pe) != std::optional<u32>(0x4550)) return std::nullopt;
+  const auto magic = u16_at(usize{*pe} + 24);
+  if (magic != std::optional<u16>(0x20B) && magic != std::optional<u16>(0x10B)) return std::nullopt;
+  // `SizeOfImage` is at offset 56 of the optional header in PE32 and PE32+.
+  const auto size = u32_at(usize{*pe} + 24 + 56);
+  if (!size || *size == 0 || base > ~uptr{0} - *size) return std::nullopt;
+  return Span{base, base + *size};
+}
+
+std::optional<Span> ntdll_span() noexcept {
+  const HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+  if (ntdll == nullptr) return std::nullopt;
+  MEMORY_BASIC_INFORMATION info{};
+  if (VirtualQuery(ntdll, &info, sizeof info) == 0 || info.State != MEM_COMMIT || info.Type != MEM_IMAGE ||
+      info.RegionSize == 0) {
+    return std::nullopt;
+  }
+  const usize len = std::min<usize>(info.RegionSize, 4096);
+  return pe_image_span(reinterpret_cast<uptr>(ntdll), std::span<const u8>(reinterpret_cast<const u8*>(ntdll), len));
+}
+
+}  // namespace larp::threads::detail
