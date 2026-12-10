@@ -140,6 +140,21 @@ inline constexpr u32 BUTTON_X2 = 1u << 4;
 /// 6) in `mb`, else a key in `keys`.
 [[nodiscard]] bool bound_vk_held(std::span<const KeyState> keys, u32 mb, u8 vk) noexcept;
 [[nodiscard]] bool any_bound_vk_held(std::span<const KeyState> keys, u32 mb, std::span<const u8> vks) noexcept;
+/// Whether a Windows Alt system chord (Alt+Enter, Alt+Tab, Alt+F4) is held,
+/// so those keys reach neither the bindings nor the stick holds
+/// (upstream 9112afa7).
+[[nodiscard]] bool is_alt_system_chord(std::span<const KeyState> keys) noexcept;
+/// The mouse's stick holds this poll: the right-stick mouse (under the
+/// direct camera) and the two puzzle drags. Each yields to an Alt system
+/// chord.
+struct StickHolds {
+  bool right_stick_mouse = false;
+  bool left_drag = false;
+  bool right_drag = false;
+  friend bool operator==(const StickHolds&, const StickHolds&) = default;
+};
+[[nodiscard]] StickHolds mouse_stick_holds(const Bindings& cfg, std::span<const KeyState> keys, u32 mb,
+                                           bool direct_active, bool captured, bool map_open) noexcept;
 /// Whether `vk` names a mouse button, not a keyboard key.
 [[nodiscard]] constexpr bool is_mouse_vk(u8 vk) noexcept {
   return vk == 0x01 || vk == 0x02 || vk == 0x04 || vk == 0x05 || vk == 0x06;

@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <initializer_list>
 #include <utility>
 #include <vector>
 
@@ -371,6 +372,44 @@ TEST(mapmouse_without_the_hook) {
   CHECK(!larp::hle::mapmouse::is_map_active());
   const larp::hle::mapmouse::MapPad pad = larp::hle::mapmouse::pad();
   CHECK(!pad.a && !pad.b && !pad.x && !pad.left_trigger && !pad.right_trigger);
+}
+
+// Upstream 9112afa7: alt_system_chords_do_not_leak_into_buttons_or_stick_drag
+TEST(mouse_alt_system_chords_do_not_leak_into_buttons_or_stick_drag) {
+  namespace md = gi::mouse::detail;
+  const auto with = [](std::initializer_list<std::pair<const char*, const char*>> more) {
+    controls::Entries e;
+    for (const auto& [key, value] : controls::classic_preset()) e[std::string(key)] = std::string(value);
+    for (const auto& [key, value] : more) e[key] = value;
+    return controls::build(e);
+  };
+  const mouse::Bindings cfg = with(
+      {{"dpad_up", "F4"}, {"right_stick_mouse", "ALT"}, {"left_stick_drag", "ALT"}, {"right_stick_drag", "ALT"}});
+  const std::pair<u8, u32> chords[] = {{0x0D, A}, {0x09, LEFT_SHOULDER}, {0x73, gi::UP}};
+  for (const auto& [chord_vk, alone] : chords) {
+    // Left or right Alt with Enter, Tab or F4: no pad button, no stick hold.
+    for (const u8 alt_vk : {u8{0xA4}, u8{0xA5}}) {
+      const gi::KeyState chord[] = {ks(alt_vk), ks(chord_vk)};
+      CHECK(md::eval_buttons(cfg, chord, 0, false, false, true) == 0);
+      CHECK((md::mouse_stick_holds(cfg, chord, 0, true, true, false) == md::StickHolds{}));
+    }
+    // Enter, Tab or F4 alone still give their pad button.
+    const gi::KeyState one[] = {ks(chord_vk)};
+    CHECK(md::eval_buttons(cfg, one, 0, false, false, true) == alone);
+  }
+  // Alt alone holds the right-stick mouse and the drags.
+  for (const u8 alt_vk : {u8{0xA4}, u8{0xA5}}) {
+    const gi::KeyState alt[] = {ks(alt_vk)};
+    CHECK((md::mouse_stick_holds(cfg, alt, 0, true, true, false) == md::StickHolds{true, true, true}));
+  }
+  // Drags on other keys (Mouse4, R) yield to an Alt chord too.
+  const mouse::Bindings other = with({{"left_stick_drag", "MOUSE4"}, {"right_stick_drag", "R"}});
+  const gi::KeyState r[] = {ks('R')};
+  CHECK((md::mouse_stick_holds(other, r, BUTTON_X1, true, true, false) == md::StickHolds{false, true, true}));
+  for (const u8 chord_vk : {u8{0x0D}, u8{0x09}, u8{0x73}}) {
+    const gi::KeyState held[] = {ks(0xA4), ks(chord_vk), ks('R')};
+    CHECK((md::mouse_stick_holds(other, held, BUTTON_X1, true, true, false) == md::StickHolds{}));
+  }
 }
 
 // ---- modules/gameinput/taps.rs ----

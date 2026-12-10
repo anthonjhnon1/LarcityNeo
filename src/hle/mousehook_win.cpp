@@ -188,6 +188,10 @@ void look_returned(u64, u64* slot) {
   }
   if (cached_radial_wheel_active() || mouse::right_stick_mouse_active()) {
     clear_motion();
+    // Kept fresh while the title calls the look, so letting go of Alt, a drag
+    // or the radial wheel hands back to camera_live() at once, without a poll
+    // through the stick filter first (upstream 9112afa7).
+    g_last_look_us.store(now_us(), std::memory_order_relaxed);
     return;
   }
   const auto [dx, dy] = take_motion(static_cast<uptr>(block));

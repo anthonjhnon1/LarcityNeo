@@ -592,7 +592,15 @@ bool key_held(std::span<const KeyState> keys, u8 vk) noexcept {
   }
 }
 
+bool is_alt_system_chord(std::span<const KeyState> keys) noexcept {
+  return key_held(keys, 0x12) && (key_held(keys, 0x0D) || key_held(keys, 0x09) || key_held(keys, 0x73));
+}
+
 bool bound_vk_held(std::span<const KeyState> keys, u32 mb, u8 vk) noexcept {
+  // Tab, Enter, Alt and F4 held in a Windows system chord are Windows'.
+  if ((vk == 0x09 || vk == 0x0D || vk == 0x12 || vk == 0x73 || vk == 0xA4 || vk == 0xA5) && is_alt_system_chord(keys)) {
+    return false;
+  }
   switch (vk) {
     case 0x01: return (mb & BUTTON_LEFT) != 0;
     case 0x02: return (mb & BUTTON_RIGHT) != 0;
@@ -601,6 +609,20 @@ bool bound_vk_held(std::span<const KeyState> keys, u32 mb, u8 vk) noexcept {
     case 0x06: return (mb & BUTTON_X2) != 0;
     default: return key_held(keys, vk);
   }
+}
+
+StickHolds mouse_stick_holds(const Bindings& cfg, std::span<const KeyState> keys, u32 mb, bool direct_active,
+                             bool captured, bool map_open) noexcept {
+  const bool alt_chord = is_alt_system_chord(keys);
+  StickHolds h;
+  h.right_stick_mouse = direct_active && captured && !alt_chord && cfg.right_stick_mouse != 0 &&
+                        bound_vk_held(keys, mb, cfg.right_stick_mouse);
+  // Puzzle drag: while held the mouse places that stick, and it stays where
+  // the mouse leaves it.
+  const bool drag_ok = captured && !map_open && !alt_chord;
+  h.left_drag = drag_ok && any_bound_vk_held(keys, mb, cfg.left_drag);
+  h.right_drag = drag_ok && any_bound_vk_held(keys, mb, cfg.right_drag);
+  return h;
 }
 
 bool any_bound_vk_held(std::span<const KeyState> keys, u32 mb, std::span<const u8> vks) noexcept {
@@ -956,6 +978,12 @@ void discard_motion() {
   // clears this; left set, the sensitivity shown and adjusted would be the
   // aiming one.
   g_armed_aiming.store(false, std::memory_order_relaxed);
+  // Nor are a stick hold and the puzzle drags' places (upstream 9112afa7).
+  g_right_stick_mouse_active.store(false, std::memory_order_relaxed);
+  {
+    const std::lock_guard drag_lock(g_drag_mutex);
+    g_drag = {};
+  }
   mousehook::clear_motion();
   const std::lock_guard lock(g_look_mutex);
   g_look_filter.rest();
@@ -1255,20 +1283,26 @@ PadState mnk_pad(std::span<const KeyState> keys) {
   const bool driving = vehicle::keyboard_driving() && seat == vehicle::Seat::Driver;
   const bool flying = cfg.flight.any() && seat == vehicle::Seat::AircraftPilot;
   const bool flight_mouse = flying && captured && !map_open && g_flight_mouse.load(std::memory_order_relaxed);
-  // The right-stick mouse hold (Alt by default) under the direct camera: the
-  // camera look pauses and the mouse steers the right stick.
-  const bool rs_mouse_held = direct_active && captured && cfg.right_stick_mouse != 0 &&
-                             bound_vk_held(keys, mb, cfg.right_stick_mouse) && !key_held(keys, 0x0D) &&  // Alt+Enter
-                             !key_held(keys, 0x09);                                                       // Alt+Tab
-  // Puzzle drag: while held the mouse places that stick, and it stays where
-  // the mouse leaves it.
-  const bool drag_ok = captured && !map_open;
-  const bool left_drag_held = drag_ok && any_bound_vk_held(keys, mb, cfg.left_drag);
-  const bool right_drag_held = drag_ok && any_bound_vk_held(keys, mb, cfg.right_drag);
+  // The right-stick mouse hold (Alt by default) under the direct camera, where
+  // the camera look pauses and the mouse steers the right stick, and the
+  // puzzle drags; each yields to Alt+Enter, Alt+Tab and Alt+F4.
+  const detail::StickHolds holds = detail::mouse_stick_holds(cfg, keys, mb, direct_active, captured, map_open);
+  const bool rs_mouse_held = holds.right_stick_mouse;
+  const bool left_drag_held = holds.left_drag;
+  const bool right_drag_held = holds.right_drag;
   // The mouse is on a stick now, not the direct camera.
   const bool mouse_on_pad = rs_mouse_held || left_drag_held || right_drag_held || flight_mouse;
   const bool was_on_pad = g_right_stick_mouse_active.exchange(mouse_on_pad, std::memory_order_relaxed);
-  if (mouse_on_pad && !was_on_pad) mousehook::clear_motion();
+  // Moving onto or off a stick, or the radial wheel opening or closing:
+  // motion and the stick filter's speed from before are not carried over
+  // (upstream 9112afa7).
+  static std::atomic<bool> s_was_wheel_open{false};
+  const bool was_wheel = s_was_wheel_open.exchange(wheel_open, std::memory_order_relaxed);
+  if (mouse_on_pad != was_on_pad || wheel_open != was_wheel) {
+    mousehook::clear_motion();
+    const std::lock_guard lock(g_look_mutex);
+    g_look_filter.rest();
+  }
   const bool cinematic = driving && vehicle::is_cinematic_camera_active();
   u32 buttons = flying ? eval_flight_buttons(cfg, keys, mb, direct_active)
                        : eval_buttons(cfg, keys, mb, driving, cinematic, direct_active);
