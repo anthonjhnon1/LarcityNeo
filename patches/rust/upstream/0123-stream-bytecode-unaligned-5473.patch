@@ -1,0 +1,52 @@
+Upstream larp fix carried by Neo: a stream pipeline's shader bytecode read unaligned (#5473)
+
+Purpose: create_stream read each shader subobject's Bytecode (at +8 in the title's pipeline state stream) through a reference, which Rust requires to be aligned; the title's stream need not align it, and a misaligned reference is undefined behaviour the compiler may act on. It is now read with read_unaligned after subobject_end has checked that the subobject fits.
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: none.
+Cache: none (crates/larp-gpu/src/pipeline.rs is not in the shader cache key).
+Measured: Upstream: its unit test (create_stream_reads_unaligned_shader_bytecode_without_ub). Here: applies to both pins in series order, `cargo check -p larp-gpu` clean, the pipeline tests pass on both; not run in-game.
+Upstream: larpcity/larp #5473, commit e221ce2a, taken whole with `git diff -U1 e221ce2a^ e221ce2a`.
+Applies-to: release 06c7b857 and amd 15c6efcd, in the order of each series.
+Moves-to-C++: when the pipeline module's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/pipeline.rs b/crates/larp-gpu/src/pipeline.rs
+index 614b8d47..c99d8d0a 100644
+--- a/crates/larp-gpu/src/pipeline.rs
++++ b/crates/larp-gpu/src/pipeline.rs
+@@ -926,5 +926,6 @@ pub(crate) extern "system" fn create_stream(
+         if let Some(stage) = stage {
+-            // SAFETY: a shader subobject has its bytecode at +8.
+-            let code = unsafe { &*desc.stream.add(at + 8).cast::<Bytecode>() };
+-            shaders.extend(copy(stage, code));
++            // SAFETY: `subobject_end` checked that the 24-byte shader
++            // subobject fits in `desc.stream`, with its `Bytecode` at +8.
++            let code = unsafe { desc.stream.add(at + 8).cast::<Bytecode>().read_unaligned() };
++            shaders.extend(copy(stage, &code));
+         }
+@@ -1102,3 +1103,24 @@ pub(crate) fn live_quads_report() {
+ mod stream_tests {
+-    use super::{subobject_data_size, subobject_end};
++    use super::{PIPELINE_IIDS, StreamDesc, create_stream, release, subobject_data_size, subobject_end};
++
++    #[test]
++    fn create_stream_reads_unaligned_shader_bytecode_without_ub() {
++        // Place a 24-byte vertex shader subobject (kind = 1, empty Bytecode at +8)
++        // at unaligned offsets (+1 and +4) inside an aligned backing buffer.
++        #[repr(align(8))]
++        struct Backing([u8; 32]);
++
++        for offset in [1usize, 4usize] {
++            let mut backing = Backing([0u8; 32]);
++            let subobject = &mut backing.0[offset..offset + 24];
++            subobject[0..4].copy_from_slice(&1u32.to_le_bytes()); // vertex shader
++
++            let desc = StreamDesc { size: 24, stream: subobject.as_ptr() };
++            let mut out = std::ptr::null();
++            let hr = create_stream(std::ptr::null(), &desc, &PIPELINE_IIDS[0], &mut out);
++            assert_eq!(hr, 0, "offset {offset}: expected S_OK");
++            assert!(!out.is_null());
++            assert_eq!(release(out), 0);
++        }
++    }
+ 

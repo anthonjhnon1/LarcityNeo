@@ -413,6 +413,7 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0120-wcheap-read-unlock-5466` | #5466, `323edde0` | unlocking a read lock decremented or removed a write lock open at the same pointer, so that write's range was not marked final; read unlocks now leave it alone. In both series | none |
 | `0121-rt-update-checks-barriers-5464` | #5464, `86ae4598` | an in-place `PERFORM_UPDATE` of a ray-tracing structure was allowed whatever its flags and geometry, which D3D12 requires to match the original build (now built whole if they differ), and builds in one batch sharing scratch or destination memory had no barrier between them (now a UAV barrier where they overlap). In both series | none |
 | `0122-shadow-retire-outside-lock-5470` | #5470, `db1f46be` | a shadow removed from or replaced in the buffer table was dropped, its host resources released, while the table's write lock (taken by every buffer lookup) was held; such shadows are now dropped after the lock is let go. In both series | none |
+| `0123-stream-bytecode-unaligned-5473` | #5473, `e221ce2a` | `create_stream` read a shader subobject's bytecode through a reference the title's stream need not align (undefined behaviour); now read unaligned. In both series | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again

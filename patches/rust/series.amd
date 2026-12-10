@@ -38,3 +38,5 @@ upstream/0120-wcheap-read-unlock-5466.patch
 upstream/0121-rt-update-checks-barriers-5464.patch
 # #5470 (Cache: none): removed and replaced shadows retired outside BUFFERS.write().
 upstream/0122-shadow-retire-outside-lock-5470.patch
+# #5473 (Cache: none): a stream pipeline's shader bytecode read unaligned.
+upstream/0123-stream-bytecode-unaligned-5473.patch
