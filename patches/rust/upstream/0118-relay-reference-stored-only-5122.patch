@@ -5,16 +5,16 @@ Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and me
 Switch: none (on, as upstream).
 Quality: none expected; a write whose store failed is merged again later instead of being lost.
 Cache: none (crates/larp-gpu/src/shadow.rs and host.rs are not in the shader cache key).
-Measured: Upstream: its unit tests; no lock, hash or allocation added on the success path. Here: applies to both pins in series order, builds; not run in-game.
-Upstream: larpcity/larp #5122, commit cdaa2a70, taken whole with `git diff -U1 cdaa2a70^ cdaa2a70`.
+Measured: Upstream: its unit tests; no lock, hash or allocation added on the success path. Here: applies to both pins in series order, builds, and the crate's shadow tests (upstream's two among them) pass on both; not run in-game.
+Upstream: larpcity/larp #5122, commit cdaa2a70, taken with `git diff -U1 cdaa2a70^ cdaa2a70`, except that its two unit tests are put in a module of their own, relay_store_tests (with `use super::take_stored`), before window_reach_tests: as taken whole, git puts them into window_reach_tests in both pins' shadow.rs, where take_stored is not in scope and the crate's tests do not build.
 Applies-to: release 06c7b857 and amd 15c6efcd, in the order of each series.
 Moves-to-C++: when the shadow module's port is used at run time; then it is dropped.
 
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index acc1c3f7..cdad48cf 100644
+index 36df1bcb..5446eb7b 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -14287,4 +14287,5 @@ pub(crate) fn on_wine() -> bool {
+@@ -14197,4 +14197,5 @@ pub(crate) fn on_wine() -> bool {
  /// Copies host memory into title memory after a submission (what shaders
 -/// wrote), leaving pages that are not mapped alone.
 -pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
@@ -22,26 +22,26 @@ index acc1c3f7..cdad48cf 100644
 +/// written: if not, a 4 KiB piece or more was not (others may have been).
 +pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) -> bool {
      use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
-@@ -14322,4 +14323,5 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
+@@ -14232,4 +14233,5 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
      if len == 0 || write(dst as usize, len) {
 -        return;
 +        return true;
      }
 +    let mut all = true;
      for_pieces(dst as usize, len, 64 << 10, |at, n| {
-@@ -14328,2 +14330,3 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
+@@ -14238,2 +14240,3 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
                  if !write(at, n) {
 +                    all = false;
                      crate::shadow::race(7, || format!("our write into title memory at {at:#x}+{n:#x} failed"));
-@@ -14333,2 +14336,3 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
+@@ -14243,2 +14246,3 @@ pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
      });
 +    all
  }
 diff --git a/crates/larp-gpu/src/shadow.rs b/crates/larp-gpu/src/shadow.rs
-index dc0d8195..c3fc02fb 100644
+index 26e78881..2b825309 100644
 --- a/crates/larp-gpu/src/shadow.rs
 +++ b/crates/larp-gpu/src/shadow.rs
-@@ -678,4 +678,5 @@ fn merge_piece(now: &[u8], was: &[u8], title: &mut [u8], at: usize, runs: &mut V
+@@ -674,4 +674,5 @@ fn merge_piece(now: &[u8], was: &[u8], title: &mut [u8], at: usize, runs: &mut V
  /// stays) is a run every few bytes ([`STORED`] counts them). The bytes
 -/// stored.
 -fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)]) -> usize {
@@ -49,7 +49,7 @@ index dc0d8195..c3fc02fb 100644
 +/// `crate::host::write_mapped`) are added to `failed`, in order.
 +fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)], failed: &mut Vec<(usize, usize)>) -> usize {
      let (Some(&(first, _)), Some(&(last, n))) = (runs.first(), runs.last()) else {
-@@ -683,8 +684,12 @@ fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)]) -> usize {
+@@ -679,8 +680,12 @@ fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)]) -> usize {
      };
 +    let mut stored = 0;
      crate::watch::our_write(start + first, last + n - first, || {
@@ -64,7 +64,7 @@ index dc0d8195..c3fc02fb 100644
      });
 -    let stored: usize = runs.iter().map(|&(_, n)| n).sum();
      #[cfg(feature = "diagnostics")]
-@@ -696,2 +701,34 @@ fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)]) -> usize {
+@@ -692,2 +697,34 @@ fn store_runs(start: usize, bytes: &[u8], runs: &[(usize, usize)]) -> usize {
  
 +/// A relay's reference (`held`, the stretch of the copy's reference that
 +/// starts at offset `from` of the merged stretch) takes what the card wrote
@@ -99,7 +99,7 @@ index dc0d8195..c3fc02fb 100644
 +}
 +
  /// Diagnostics, since the last frame-rate line, of [`store_runs`]: stores,
-@@ -2481,4 +2518,6 @@ impl Shadow {
+@@ -2457,4 +2494,6 @@ impl Shadow {
                  };
 -                // Only the runs the GPU changed ([`merge_piece`]).
 -                written += store_runs(start + at + first, &title, &runs);
@@ -108,7 +108,7 @@ index dc0d8195..c3fc02fb 100644
 +                // alone, as where title memory is not there to read.
 +                written += store_runs(start + at + first, &title, &runs, &mut Vec::new());
              }
-@@ -2575,4 +2614,8 @@ impl Shadow {
+@@ -2551,4 +2590,8 @@ impl Shadow {
          merge_piece(now, held, title, 0, &mut runs);
 -        held.copy_from_slice(now);
 -        store_runs(start + at, title, &runs)
@@ -119,13 +119,13 @@ index dc0d8195..c3fc02fb 100644
 +        take_stored(held, now, 0, &failed);
 +        stored
      }
-@@ -3295,3 +3338,4 @@ impl Shadow {
+@@ -3271,3 +3314,4 @@ impl Shadow {
              old.copy_from_slice(title);
 -            written = store_runs(start + at, title, &runs);
 +            // The last landing: a run not stored stays in the copy alone.
 +            written = store_runs(start + at, title, &runs, &mut Vec::new());
          } else {
-@@ -3358,17 +3402,28 @@ impl Shadow {
+@@ -3334,17 +3378,28 @@ impl Shadow {
          let mut runs = Vec::new();
 -        for (a, b) in outside(at, at + n, skip) {
 +        let parts = outside(at, at + n, skip);
@@ -163,9 +163,11 @@ index dc0d8195..c3fc02fb 100644
 +        }
 +        stored
      }
-@@ -5144,2 +5199,50 @@ mod tests {
-     }
-+
+@@ -5101,2 +5156,54 @@ mod tests {
+ 
++#[cfg(test)]
++mod relay_store_tests {
++    use super::take_stored;
 +    /// A relay's reference takes the card's bytes where their run was
 +    /// stored and keeps its own where it was not, also for a part that
 +    /// starts inside the merged stretch or cuts a failed run.
@@ -213,4 +215,6 @@ index dc0d8195..c3fc02fb 100644
 +            assert_ne!(VirtualFree(region, 0, MEM_RELEASE), 0);
 +        }
 +    }
- }
++}
++
+ #[cfg(test)]
