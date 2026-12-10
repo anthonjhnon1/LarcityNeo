@@ -7,7 +7,7 @@ Quality: none for in-range draws; a wrapped range is refused ("vertices outside 
 Cache: none (crates/larp-gpu/src/draw.rs is not in the shader cache key).
 Measured: Upstream: unit test only. Here: applies in series order, builds, larp_unit passes as on main; not run in-game.
 Upstream: larpcity/larp commit fab4a9d7 (cherry-pick of b07a8b88). Adapted: its hunks do not apply to 06c7b857 as they are (the file moved), so the same two changes were made on the patched copy with `-U1`; upstream's unit test (in draw.rs's tests module) is left out, the bridge does not build it.
-Applies-to: release 06c7b857, in the order of series.release. Not in series.amd (left for the AMD line's own check).
+Applies-to: release 06c7b857, in the order of series.release. The AMD line has the same fix as amd/0116 (this file does not apply there).
 Moves-to-C++: when draw.rs's rectangles path is ported and used at run time; then it is dropped.
 
 diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs

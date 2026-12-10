@@ -19,3 +19,6 @@ common/0008-table-list-records-3844.patch
 # Neo own (Test 3.1): the blob writer and the warm manifest.
 common/0005-blob-writer-keeps-up.patch
 common/0006-manifest-runtime-vars.patch
+# fab4a9d7 (adapted for this line, Cache: none): rectangles() adds its vertex range in u64; upstream/0116 is the
+# release line's.
+amd/0116-rectangles-vertex-range-u64.patch
