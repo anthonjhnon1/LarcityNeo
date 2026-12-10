@@ -197,6 +197,8 @@ u64 hold_staging_for_tests(bool hold);
 [[nodiscard]] void* open_file_for_tests(const Path& path, std::optional<bool> seeks, bool share = true);
 [[nodiscard]] void* open_file_as_the_title_for_tests(const Path& path);
 void release_file_for_tests(void* file);
+// The file object's reference count.
+[[nodiscard]] u32 file_refs_for_tests(void* file);
 // One read of a file object, as a worker reads a request's source.
 [[nodiscard]] Hresult read_for_tests(void* file, u64 offset, std::span<u8> out);
 // The handles of their own the file's reads have given back, and whether

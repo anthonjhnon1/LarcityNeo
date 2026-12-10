@@ -232,6 +232,36 @@ struct Status {
   [[nodiscard]] std::atomic<Hresult>& entry() const { return array->state.entries[index]; }
 };
 
+// A reference on the file object a queued read reads from, held from the
+// title's enqueue until the read has run or is dropped unrun (upstream
+// #5461): the title may let go of its own reference as soon as it has
+// enqueued, and a worker would then read through a freed object. Only a
+// plain file source is counted (no option but zlib and BCPack, and a source),
+// as the Rust's `Request::file_source`.
+class FileHold {
+ public:
+  FileHold() = default;
+  explicit FileHold(const Request& r) noexcept {
+    if ((r.options & ~(kZlib | kBcpack)) == 0 && r.source != nullptr) {
+      file_ = static_cast<Instance<File>*>(const_cast<void*>(r.source));
+      add_ref_instance(file_);
+    }
+  }
+  FileHold(FileHold&& o) noexcept : file_(std::exchange(o.file_, nullptr)) {}
+  FileHold& operator=(FileHold&& o) noexcept {
+    std::swap(file_, o.file_);
+    return *this;
+  }
+  FileHold(const FileHold&) = delete;
+  FileHold& operator=(const FileHold&) = delete;
+  ~FileHold() {
+    if (file_) release(file_);
+  }
+
+ private:
+  Instance<File>* file_ = nullptr;
+};
+
 // A read, with where its address destination lies (asked at enqueue; none
 // for page destinations): from then on the request names that memory, and
 // one in a mip handle's transient buffer holds the buffer's memory until the
@@ -241,12 +271,15 @@ struct Read {
   std::optional<MipDestination> into;
   // perf::stamp() at the title's submit (0 without LARP_PERF_LOG).
   u64 submitted = 0;
-  Read(const Request& r, std::optional<MipDestination> d) : request(r), into(d) {}
-  Read(Read&& o) noexcept : request(o.request), into(std::exchange(o.into, std::nullopt)), submitted(o.submitted) {}
+  FileHold file;
+  Read(const Request& r, std::optional<MipDestination> d) : request(r), into(d), file(r) {}
+  Read(Read&& o) noexcept
+      : request(o.request), into(std::exchange(o.into, std::nullopt)), submitted(o.submitted), file(std::move(o.file)) {}
   Read& operator=(Read&& o) noexcept {
     request = o.request;
     std::swap(into, o.into);
     submitted = o.submitted;
+    file = std::move(o.file);
     return *this;
   }
   ~Read() {
@@ -354,6 +387,8 @@ struct Job {
   // perf::stamp() at the title's submit and at this start (0 without LARP_PERF_LOG).
   u64 submitted = 0;
   u64 started = 0;
+  // The read's reference on its file, let go when the job is.
+  FileHold file;
 };
 
 struct Lanes {
@@ -453,7 +488,8 @@ struct Lanes {
     clock[klass] += size * kCost[klass];
     lane_now[klass] = lane.clock;
     lane.clock += size;
-    Job job{id, seq, read.request, std::exchange(read.into, std::nullopt), staging_need, read.submitted, perf::stamp()};
+    Job job{id,          seq,           read.request, std::exchange(read.into, std::nullopt), staging_need, read.submitted,
+            perf::stamp(), std::move(read.file)};
     return job;
   }
 
@@ -1229,6 +1265,10 @@ void* open_file_as_the_title_for_tests(const Path& path) {
 }
 
 void release_file_for_tests(void* file) { release(static_cast<Instance<File>*>(file)); }
+
+u32 file_refs_for_tests(void* file) {
+  return static_cast<Instance<File>*>(file)->refs.load(std::memory_order_relaxed);
+}
 
 Hresult read_for_tests(void* file, u64 offset, std::span<u8> out) {
   Request r{};

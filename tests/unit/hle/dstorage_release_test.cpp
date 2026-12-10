@@ -734,3 +734,55 @@ TEST(dstorage_store_stops_adding_at_its_entry_limit) {
   CHECK(usual.entries() == 8);
   CHECK(usual.append(file, fake_request(0x300000, payload.size()), payload) == Outcome::Stored);
 }
+
+// Upstream #5461: a queued read holds a reference on its file object from the
+// enqueue until it has run or is dropped unrun, so the title may let go of its
+// own reference as soon as it has enqueued.
+TEST(dstorage_queued_reads_hold_their_file) {
+  const auto path = check::work_dir() / "larp-dstorage-file-refs.bin";
+  {
+    std::vector<u8> data(64, 7);
+    FILE* f = nullptr;
+    REQUIRE(_wfopen_s(&f, path.c_str(), L"wb") == 0);
+    std::fwrite(data.data(), 1, data.size(), f);
+    std::fclose(f);
+  }
+  void* file = dd::open_file_for_tests(path, false);
+  REQUIRE(file != nullptr);
+  CHECK(dd::file_refs_for_tests(file) == 1);
+  void* a = make_queue();
+  void* b = make_queue();
+  u8 out[2][16] = {};
+  ds::Request r{};
+  r.source = file;
+  r.source_size = 16;
+  r.destination = out[0];
+  r.destination_size = 16;
+  enqueue(a, r);
+  r.destination = out[1];
+  enqueue(b, r);
+  CHECK(dd::file_refs_for_tests(file) == 3);
+  // A memory source is no file: nothing is counted for it.
+  u8 memory[16] = {};
+  ds::Request m{};
+  m.options = ds::kMemorySource;
+  m.source = memory;
+  m.source_size = 16;
+  m.destination = out[1];
+  m.destination_size = 16;
+  enqueue(b, m);
+  CHECK(dd::file_refs_for_tests(file) == 3);
+  // The first queue's read starts (held: no worker has it); the second
+  // queue is closed with its read unsubmitted, which lets go of it.
+  REQUIRE(dd::submit_and_start_for_tests(a));
+  CHECK(dd::file_refs_for_tests(file) == 3);
+  close_queue(b);
+  CHECK(dd::file_refs_for_tests(file) == 2);
+  dd::finish_for_tests(std::nullopt);
+  CHECK(dd::file_refs_for_tests(file) == 1);
+  dd::release_file_for_tests(file);
+  release(a);
+  release(b);
+  std::error_code ec;
+  std::filesystem::remove(path, ec);
+}
