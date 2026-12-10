@@ -44,6 +44,11 @@ void* CreateWindowExA(u32 ex_style, const char* cls, const char* name, u32 style
 // nothing. `why` must outlive the call (a literal).
 void end_title(std::string_view why, std::function<void()> then);
 
+// Whether `end_title` has been called: what the title does from then on is
+// its suspend before the process ends (its audio engine letting go of the
+// output, say), not a fault.
+[[nodiscard]] bool title_ending() noexcept;
+
 // Starts `larp` again with `args` (after the title has suspended); the new
 // process waits until this one has ended.
 void relaunch(std::vector<std::wstring> args);

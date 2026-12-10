@@ -32,6 +32,7 @@
 
 #include "larp/core/hash.h"
 #include "larp/hle/modules/dstorage.h"
+#include "larp/hle/modules/lifecycle.h"
 #include "larp/hle/modules/xmem.h"
 #include "larp/hle/rainrange.h"
 #include "larp/loader/callhook.h"
@@ -105,6 +106,12 @@ void audio_output_mode(callhook::Regs* regs) {
   const bool on = (regs->rdx & 0xFF) != 0;
   const bool was = g_audio_no_output.exchange(on, std::memory_order_relaxed);
   if (on && !was) {
+    // Neo issue #75: closing the window suspends the title, whose audio
+    // engine then drops its output; that is the end, not a missing device.
+    if (hle::lifecycle::title_ending()) {
+      say(Level::Info, "audio: the title let go of its output while it suspends to end");
+      return;
+    }
     say(Level::Warn,
         "audio: the title found no audio output it could use and runs without sound (it may stay silent until the "
         "playback device changes or the game restarts)");
