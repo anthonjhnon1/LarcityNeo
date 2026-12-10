@@ -200,6 +200,33 @@ class Private {
 void forget_reader_for_tests();
 void drop_reader_scratch_for_tests();
 [[nodiscard]] usize reader_scratch_capacity_for_tests();
+
+// What the store leaves free on its drive: the rest of the cache, the logs
+// and a page file on the same drive need room too, and a full drive fails
+// far from the store (upstream #5223, #5356).
+inline constexpr u64 kKeepFree = u64{10} << 30;
+// Bytes stored between two looks at the drive's free space.
+inline constexpr u64 kLookEvery = u64{256} << 20;
+// How far the data may grow and still leave kKeepFree on the drive, as of
+// the last look at its free space; looked at again once kLookEvery more is
+// stored. A drive whose free space cannot be asked takes nothing more.
+struct Room {
+  u64 limit = 0;    // where the data may end
+  u64 look_at = 0;  // where the data ends when the free space is asked again
+  // Whether `len` more bytes after `end` leave the drive kKeepFree, with
+  // `free` (none: unknown) asked when it is time to look.
+  template <class Free>
+  [[nodiscard]] bool allows(u64 end, u64 len, Free&& free) {
+    const u64 after = end + len < end ? ~u64{0} : end + len;
+    if (after > look_at) {
+      const std::optional<u64> now = free();
+      const u64 spare = now && *now > kKeepFree ? *now - kKeepFree : 0;
+      limit = !now ? end : end + spare < end ? ~u64{0} : end + spare;
+      look_at = end + kLookEvery < end ? ~u64{0} : end + kLookEvery;
+    }
+    return after <= limit;
+  }
+};
 }  // namespace detail
 
 }  // namespace store

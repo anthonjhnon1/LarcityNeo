@@ -321,6 +321,13 @@ WriteOutcome append_entry(Store& store, Files& files, const Key& key, std::strin
 // error, so entries enqueued late neither overwrite anything nor fill the log.
 void write(Store& store, Files files) {
   std::vector<u8> write_buf;
+  detail::Room room;
+  const Path dir = store.data.parent_path();
+  const auto free_space = [&dir]() -> std::optional<u64> {
+    ULARGE_INTEGER bytes{};
+    if (GetDiskFreeSpaceExW(dir.c_str(), &bytes, nullptr, nullptr) == 0) return std::nullopt;
+    return bytes.QuadPart;
+  };
   for (;;) {
     std::optional<Entry> taken;
     {
@@ -341,6 +348,16 @@ void write(Store& store, Files files) {
       store.writing_one = true;
     }
     const Entry& entry = *taken;
+    // Stops before the drive fills, as at the cap (upstream #5356).
+    const u64 len = kRecordHead + entry.path.size() + entry.bytes.bytes().size();
+    if (!room.allows(files.data_end, len, free_space)) {
+      if (!g_full.exchange(true, std::memory_order_relaxed))
+        LARP_LOG(Warn, "dstorage", "dstorage store: its drive is nearly full; nothing more is stored",
+                 log_arg("dir", dir.string()), log_arg("gb", files.data_end >> 30),
+                 log_arg("keep_free_gb", detail::kKeepFree >> 30));
+      g_over_cap.fetch_add(1, std::memory_order_relaxed);
+      continue;
+    }
     switch (append_entry(store, files, entry.key, entry.path, entry.bytes.bytes(), write_buf)) {
       case WriteOutcome::Stored:
         break;

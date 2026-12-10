@@ -734,3 +734,40 @@ TEST(dstorage_store_stops_adding_at_its_entry_limit) {
   CHECK(usual.entries() == 8);
   CHECK(usual.append(file, fake_request(0x300000, payload.size()), payload) == Outcome::Stored);
 }
+
+// store.rs `the_store_leaves_its_drive_keep_free` and
+// `free_space_is_looked_at_again_after_look_every` (upstream #5356).
+TEST(dstorage_store_leaves_its_drive_keep_free) {
+  constexpr u64 kGb = u64{1} << 30;
+  using st::detail::kKeepFree;
+  using st::detail::kLookEvery;
+  using st::detail::Room;
+  using Free = std::optional<u64>;
+  // 12 GB free with 3 GB stored: 2 GB more may go, the rest stays free.
+  Room room;
+  CHECK(room.allows(3 * kGb, kGb, [] { return Free(12 * kGb); }));
+  int looked = 0;
+  CHECK(room.allows(3 * kGb + (64 << 20), 128 << 20, [&] {
+    ++looked;
+    return Free(0);
+  }));
+  CHECK(looked == 0);
+  Room tight;
+  CHECK(!tight.allows(3 * kGb, 2 * kGb + 1, [] { return Free(12 * kGb); }));
+  // Already short of kKeepFree, or the free space unknown: nothing more.
+  Room short_of;
+  CHECK(!short_of.allows(0, 1, [] { return Free(kKeepFree - 1); }));
+  Room unknown;
+  CHECK(!unknown.allows(0, 1, [] { return Free(); }));
+  // Looked at again once kLookEvery more is stored: the drive filled from elsewhere.
+  Room again;
+  int looks = 0;
+  const auto free_gb = [&](u64 gb) {
+    ++looks;
+    return Free(gb * kGb);
+  };
+  CHECK(again.allows(0, 1 << 20, [&] { return free_gb(100); }));
+  CHECK(again.allows(kLookEvery - (1 << 20), 1 << 20, [&] { return free_gb(0); }));
+  CHECK(!again.allows(kLookEvery, 1 << 20, [&] { return free_gb(kKeepFree / kGb); }));
+  CHECK(looks == 2);
+}
