@@ -34,6 +34,9 @@ enum class Vendor : u8 { Unknown, Nvidia, Amd, Intel };
 struct CardKind {
   std::optional<bool> ray_tracing;
   bool dlss = false;  // an RTX card: DLSS is there; FSR runs on every card
+  // Whether the driver offers hardware-accelerated GPU scheduling: false for a Radeon RX before the 7000
+  // series (AMD's Windows driver has it from RDNA 3 on); none where the rules do not know.
+  std::optional<bool> hags;
 };
 [[nodiscard]] CardKind card_kind(Vendor vendor, std::string_view name) noexcept;
 

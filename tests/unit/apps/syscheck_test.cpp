@@ -273,6 +273,34 @@ TEST(syscheck_takes_a_pc_it_knows_nothing_of) {
   CHECK(fix_with(syscheck::recommend(bare, now), "turn the page file on") != nullptr);
 }
 
+// Neo issue #75: an RX 6800 XT with 24 GB of memory and a 5.5 GB page file.
+TEST(syscheck_counts_the_commit_limit_and_knows_where_hags_is_offered) {
+  Profile pc = pc_with("AMD Radeon RX 6800 XT", Vendor::Amd, 16368, 24500);
+  pc.pagefile_mb = 5600;
+  pc.hags = false;
+  Current now;
+  now.amd_flavor = true;
+  Advice advice = syscheck::recommend(pc, now);
+  // 30 GB of commit in all is short, whatever the card.
+  REQUIRE(fix_with(advice, "page file") != nullptr);
+  CHECK(fix_with(advice, "page file")->why.find("24 GB of memory") != std::string::npos);
+  // AMD's driver has no hardware scheduling before RDNA 3: nothing to turn on.
+  CHECK(syscheck::card_kind(Vendor::Amd, "AMD Radeon RX 6800 XT").hags == std::optional<bool>(false));
+  CHECK(!note_with(advice, "hardware-accelerated GPU scheduling"));
+  // Enough page file: no advice.
+  pc.pagefile_mb = 16000;
+  CHECK(fix_with(syscheck::recommend(pc, now), "page file") == nullptr);
+
+  // RDNA 3 and a card the rules do not place still get the note.
+  CHECK(syscheck::card_kind(Vendor::Amd, "AMD Radeon RX 7800 XT").hags == std::optional<bool>(true));
+  Profile rdna3 = pc_with("AMD Radeon RX 7800 XT", Vendor::Amd, 16368);
+  rdna3.hags = false;
+  CHECK(note_with(syscheck::recommend(rdna3, now), "hardware-accelerated GPU scheduling"));
+  Profile rtx = pc_with("NVIDIA GeForce RTX 4070", Vendor::Nvidia, 12282);
+  rtx.hags = false;
+  CHECK(note_with(syscheck::recommend(rtx, Current{}), "hardware-accelerated GPU scheduling"));
+}
+
 TEST(syscheck_asks_this_pc_quickly_and_without_failing) {
   const auto began = std::chrono::steady_clock::now();
   const Profile pc = syscheck::probe(std::filesystem::temp_directory_path());
