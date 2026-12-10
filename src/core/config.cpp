@@ -69,10 +69,18 @@ bool marker_in(const Path& dir) {
 }
 
 Result<Path> default_dir(std::string_view name) {
-  std::optional<Path> base = env_path("LOCALAPPDATA");
-  if (!base) base = env_path("XDG_CACHE_HOME");
+  // A relative base is no base: it would put the folders under wherever
+  // larp was started (the XDG rule; upstream #5313). Empty ones are unset
+  // already (env_path).
+  const auto absolute = [](const char* var) -> std::optional<Path> {
+    std::optional<Path> p = env_path(var);
+    if (p && !p->is_absolute()) p.reset();
+    return p;
+  };
+  std::optional<Path> base = absolute("LOCALAPPDATA");
+  if (!base) base = absolute("XDG_CACHE_HOME");
   if (!base) {
-    if (auto home = env_path("HOME")) base = *home / ".cache";
+    if (auto home = absolute("HOME")) base = *home / ".cache";
   }
   if (!base) return err(Errc::NotFound);  // set LARP_CACHE_DIR and LARP_DATA_DIR
   // Not the Rust build's `larp`: the two editions keep apart what they write
