@@ -52,6 +52,8 @@ void set_crash_dir(const Path& dir);
 // from (the cache's prepared copies), so a report says whose code an
 // address is in.
 void set_title_image(uptr base);
+// The base set_title_image was given; 0 before.
+[[nodiscard]] uptr title_image() noexcept;
 void set_title_image_dir(const Path& dir);
 
 // A place in the title's executable the program knows by name (the game

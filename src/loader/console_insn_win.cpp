@@ -3,12 +3,17 @@
 // writable_end, next_page_readable, jump_over).
 #include <windows.h>
 
+#include <intrin.h>
+
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <tuple>
 #include <cstring>
 
+#include "larp/core/log.h"
 #include "larp/loader/console_insn.h"
+#include "larp/loader/crash_report.h"
 
 namespace larp::console_insn {
 namespace {
@@ -168,6 +173,154 @@ bool jump_over(u64 at, usize len) noexcept {
   return writable;
 }
 
+// LarpCity Neo: monitorx/mwaitx rewritten in place where they fault (upstream larp #4581,
+// 11b82f72 + 3d84911a + a02c3003). On a processor without them (Intel) every turn of the title's
+// spin-wait loops raised an exception that was emulated, about 30,000 a second in upstream's run.
+// The first fault at a plain 3-byte site in the title's code rewrites it: monitorx becomes
+// `nop dword [rax]`, mwaitx `pause; nop` (mwaitx may return at any time, so its callers loop on
+// their condition; a pause spins where the emulation yielded). One compare-exchange of the
+// aligned 8 bytes that hold it, under jump_over's one-at-a-time guard; a site across 8 bytes
+// (upstream takes 16 with cmpxchg16b) or outside the title's code stays emulated. Each site is
+// tried once. Opt-in, `LARP_NEO_PATCH_WAITS=1`, until its in-game gate; upstream's own switch is
+// `LARP_PATCH_WAITS`, on by default.
+constexpr u8 kMonitorx[3] = {0x0F, 0x01, 0xFA};
+constexpr u8 kMwaitx[3] = {0x0F, 0x01, 0xFB};
+constexpr u8 kMonitorxPatched[3] = {0x0F, 0x1F, 0x00};
+constexpr u8 kMwaitxPatched[3] = {0xF3, 0x90, 0x90};
+constexpr usize kWaitSites = 64;
+
+// Sites tried: the address shifted left one, its low bit whether it was rewritten; 0 is empty.
+std::atomic<u64> g_wait_sites[kWaitSites];
+std::atomic<u64> g_waits_patched{0}, g_waits_refused{0}, g_waits_full{0};
+
+bool patching_waits() noexcept {
+  static const bool on = [] {
+    int regs[4] = {};
+    __cpuid(regs, static_cast<int>(0x80000000u));
+    bool has = false;
+    if (static_cast<u32>(regs[0]) >= 0x80000001u) {
+      __cpuid(regs, static_cast<int>(0x80000001u));
+      has = (static_cast<u32>(regs[2]) & (1u << 29)) != 0;  // ECX bit 29: MONITORX
+    }
+    if (has) return false;
+    // `1` or `on`, trimmed (cmd's `set NAME=1 ` keeps the space), as the other Neo switches.
+    const char* v = std::getenv("LARP_NEO_PATCH_WAITS");
+    char word[8] = {};
+    usize n = 0;
+    for (; v != nullptr && *v != '\0' && n < sizeof word - 1; ++v)
+      if (*v != ' ' && *v != '\t' && *v != '\r' && *v != '\n') word[n++] = *v;
+    const bool asked = std::strcmp(word, "1") == 0 || _stricmp(word, "on") == 0;
+    LARP_LOG(Info, "loader",
+             asked ? "console instructions: monitorx/mwaitx rewritten in place where they fault (LARP_NEO_PATCH_WAITS)"
+                   : "console instructions: monitorx/mwaitx emulated at every execution (LARP_NEO_PATCH_WAITS=1 "
+                     "rewrites them in place)");
+    return asked;
+  }();
+  return on;
+}
+
+// Whether the site was tried, and if so whether it was rewritten.
+bool wait_site(u64 at, bool& patched) noexcept {
+  for (const auto& s : g_wait_sites) {
+    const u64 v = s.load(std::memory_order_acquire);
+    if (v == 0) return false;
+    if ((v >> 1) == at) {
+      patched = (v & 1) != 0;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool wait_sites_full() noexcept { return g_wait_sites[kWaitSites - 1].load(std::memory_order_acquire) != 0; }
+
+void remember_wait_site(u64 at, bool patched) noexcept {
+  const u64 value = (at << 1) | (patched ? 1u : 0u);
+  for (auto& s : g_wait_sites) {
+    u64 empty = 0;
+    if (s.compare_exchange_strong(empty, value, std::memory_order_acq_rel)) return;
+  }
+}
+
+// Whether `at`..`at + len` lies in the title's executable image, in pages that execute.
+bool in_title_code(u64 at, usize len) noexcept {
+  const uptr base = crash::title_image();
+  if (base == 0) return false;
+  MEMORY_BASIC_INFORMATION info;
+  if (!query(at, info)) return false;
+  const DWORD p = info.Protect & 0xff;
+  const bool executes =
+      p == PAGE_EXECUTE || p == PAGE_EXECUTE_READ || p == PAGE_EXECUTE_READWRITE || p == PAGE_EXECUTE_WRITECOPY;
+  const u64 end = reinterpret_cast<u64>(info.BaseAddress) + info.RegionSize;
+  return info.State == MEM_COMMIT && info.Type == MEM_IMAGE && executes &&
+         reinterpret_cast<uptr>(info.AllocationBase) == base && at + len <= end;
+}
+
+// The 3 bytes at `at` from `old` to `now`, if they are still `old`: true if they are `now` after.
+bool exchange_wait(u64 at, const u8 (&old)[3], const u8 (&now)[3]) noexcept {
+  const u64 word = at & ~u64{7};
+  const u64 offset = at - word;
+  DWORD prior = 0;
+  void* const p = reinterpret_cast<void*>(word);
+  if (VirtualProtect(p, 8, PAGE_EXECUTE_READWRITE, &prior) == 0) return false;
+  std::atomic_ref<u64> cell(*static_cast<u64*>(p));
+  u64 v = cell.load(std::memory_order_relaxed);
+  bool done = false;
+  for (;;) {
+    u8 bytes[8];
+    std::memcpy(bytes, &v, 8);
+    if (std::memcmp(bytes + offset, now, 3) == 0) {
+      done = true;
+      break;
+    }
+    if (std::memcmp(bytes + offset, old, 3) != 0) break;
+    std::memcpy(bytes + offset, now, 3);
+    u64 next = 0;
+    std::memcpy(&next, bytes, 8);
+    if (cell.compare_exchange_weak(v, next, std::memory_order_relaxed)) {
+      done = true;
+      break;
+    }
+  }
+  VirtualProtect(p, 8, prior, &prior);
+  if (done) FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(at), 3);
+  return done;
+}
+
+void patch_wait(u64 at, bool mwaitx) noexcept {
+  bool patched = false;
+  if (!patching_waits() || wait_site(at, patched)) return;
+  if (wait_sites_full()) {
+    if (g_waits_full.fetch_add(1, std::memory_order_relaxed) == 0)
+      LARP_LOG(Warn, "loader",
+               "console instructions: all 64 wait sites are taken; waits at other sites are emulated at every "
+               "execution");
+    return;
+  }
+  if (g_replacing.exchange(true, std::memory_order_acquire)) return;
+  if (!wait_site(at, patched) && !wait_sites_full()) {
+    const bool fits = (at & 7) + 3 <= 8;
+    const bool done = fits && in_title_code(at, 3) &&
+                      exchange_wait(at, mwaitx ? kMwaitx : kMonitorx, mwaitx ? kMwaitxPatched : kMonitorxPatched);
+    remember_wait_site(at, done);
+    if (done) {
+      if (g_waits_patched.fetch_add(1, std::memory_order_relaxed) == 0)
+        LARP_LOG(Info, "loader", "console instructions: the first wait site rewritten in place");
+    } else {
+      g_waits_refused.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+  g_replacing.store(false, std::memory_order_release);
+}
+
+// An undecoded instruction where a wait site may have been rewritten while this thread read it:
+// run it again (upstream's retry_undecoded, 3d84911a).
+bool retry_undecoded(u64 rip) noexcept {
+  if (!patching_waits()) return false;
+  bool patched = false;
+  return g_replacing.load(std::memory_order_acquire) || (wait_site(rip, patched) && patched);
+}
+
 // The zeroing loop at Rip, `end` after its jb: run region by region until it
 // ends, a line may not be written, or the budget; then Rip stays at clzero.
 bool zero(CONTEXT& c, u64 limit, u64 end) noexcept {
@@ -234,8 +387,11 @@ bool apply(CONTEXT& c, const Op& op, u64 next) noexcept {
       *r = GetCurrentProcessorNumber();
       break;
     }
-    case OpKind::Monitorx: break;
-    case OpKind::Mwaitx: YieldProcessor(); break;
+    case OpKind::Monitorx: patch_wait(c.Rip, false); break;
+    case OpKind::Mwaitx:
+      patch_wait(c.Rip, true);
+      YieldProcessor();
+      break;
     case OpKind::Clwb: {
       const usize len = next > c.Rip ? static_cast<usize>(next - c.Rip) : 0;
       const bool replaced = jump_over(c.Rip, len);
@@ -287,7 +443,7 @@ int emulate(CONTEXT* ctx) noexcept {
     std::memcpy(bytes, reinterpret_cast<const void*>(rip), kWindow);
     d = classify(std::span<const u8>(bytes, kWindow), rip);
   }
-  if (!d.has_op) return 0;
+  if (!d.has_op) return retry_undecoded(rip) ? -1 : 0;
   if (!apply(c, d.op, d.next)) return 0;
   const auto [name, bit] = kind(d.op.kind);
   (void)name;  // logged once per kind by the caller's log layer (bit in logged_kinds())

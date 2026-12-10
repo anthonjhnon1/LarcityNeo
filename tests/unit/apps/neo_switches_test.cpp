@@ -28,7 +28,7 @@ using Set = std::vector<std::pair<std::string_view, std::string_view>>;
 
 TEST(neo_switches_table_names_each_switch_once) {
   const auto all = neo::switches();
-  REQUIRE((all.size() == 12));
+  REQUIRE((all.size() == 13));
   for (usize i = 0; i < all.size(); ++i) {
     REQUIRE(all[i].var.starts_with("LARP_NEO_"));
     REQUIRE(!all[i].unset.empty() && !all[i].reader.empty() && !all[i].what.empty());

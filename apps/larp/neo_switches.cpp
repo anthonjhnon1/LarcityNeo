@@ -33,6 +33,9 @@ constexpr Switch kSwitches[] = {
      "the pipeline blobs' writer runs at normal priority while its queue is long, and the end waits for its queue"},
     {"LARP_NEO_BLOB_FLUSH_S", "90", "common/0005-blob-writer-keeps-up.patch",
      "the most seconds the end waits for the pipeline blobs still queued, 2 to 600"},
+    {"LARP_NEO_PATCH_WAITS", "0", "loader (upstream larp #4581)",
+     "on a processor without monitorx/mwaitx (Intel), each wait the title spins on is rewritten in place once, not "
+     "emulated at every turn"},
     {"LARP_NEO_KEEP_WORLD_LOAD", "0", "start",
      "sets LARP_KEEP_WORLD_LOAD=1: the pipelines the title creates while its world loads are kept (256 at most)"},
     {"LARP_NEO_KEEP_ALL_RAM_GB", "0", "start",

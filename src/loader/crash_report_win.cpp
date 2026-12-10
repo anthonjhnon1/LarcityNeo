@@ -1097,6 +1097,8 @@ void set_crash_dir(const Path& dir) {
 
 void set_title_image(uptr base) { g_title_base.store(base, std::memory_order_release); }
 
+uptr title_image() noexcept { return g_title_base.load(std::memory_order_acquire); }
+
 void set_title_image_dir(const Path& dir) { g_image_dir.set(dir.native()); }
 
 void set_known_sites(std::vector<Site> sites) {
