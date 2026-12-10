@@ -1,0 +1,246 @@
+Neo's own (AMD line): the card's vendor from the WDDM kernel, past a DXGI wrapper's spoofing (Neo #76)
+
+Purpose: OptiScaler as bin\dxgi.dll with Dxgi = auto reports an AMD card as an NVIDIA GeForce RTX 4090 (0x10de) once it finds bin\dlss\nvngx_dlss.dll. The layer then calls set_host_amd(false) on an AMD card, so its AMD shader workarounds stay off (LARP_HEAP_FIRST_LANE, live quads, coherent views, BVH fences), and amdxc64.dll turns pixel program 35dff73759428365 into reads past the view heap: device removed (0x887A0006). Neo #76 (RX 9070 XT, three removals with that program's mesh pipeline 4cc64e0e379e2541 in flight, play.log reads "NVIDIA GeForce RTX 4090 vendor 0x10de" with an AMD driver). This reads the card's PCI vendor from gdi32's D3DKMTQueryAdapterInfo (KMTQAITYPE_PHYSICALADAPTERDEVICEIDS) for the adapter's LUID, says a difference once in the log whatever the switch, and with the switch on goes by it at every vendor check of host.rs, pipeline/samplers.rs and mfg.rs.
+Roadmap: none (Neo #76; larp #4425, #4583, #5417).
+Switch: LARP_NEO_REAL_VENDOR=1, default OFF. Off, only the warning is new. The same result without it: Dxgi = false under [Spoofing] in OptiScaler.ini, or dlss\ outside bin\.
+Quality: none on an unspoofed card. On a spoofed AMD card with the switch on: the AMD workarounds the card was meant to have, and no NVIDIA-only paths (Blackwell ptxas workaround, NVIDIA driver version, NVIDIA static samplers, MFG architecture).
+Cache: none. The shader cache key already holds the flags set_host_amd moves (shader_cache.rs: heap_first_lane_enabled, the BVH fences, LARP_NO_LIVE_QUADS as it comes out), so a spoofed run's translations are not reused once the vendor is right.
+Measured: cargo test -p larp-gpu --lib on 15c6efcd with series.amd: 404 to 407 passed (3 new), 0 failed. Not run on a spoofed AMD card here. PENDING: the #76 reporter's run with LARP_NEO_REAL_VENDOR=1 and OptiScaler as it is; upstream #5417's table has 0 crashes in 4 runs with the vendor right.
+Upstream: the kernel query is larp 5d817a33 (PR #4637 for #4583, OPEN when taken on 2026-12-10, not on main); upstream applies it unconditionally and also to set_host_amd's read only on its AMD release line (#5417). The switch and the once-only warning are Neo's.
+Applies-to: AMD 15c6efcd, after the rest of series.amd. Not in series.release (06c7b857 has no set_host_amd).
+Moves-to-C++: dropped when the AMD pin moves past upstream's fix, or when host.rs's device start is ported.
+
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 7dbfe5b8..a547ac03 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -2415,3 +2415,3 @@ fn create() -> windows::core::Result<Host> {
+             .and_then(|a| a.GetDesc1().ok())
+-            .is_some_and(|d| d.VendorId == 0x1002);
++            .is_some_and(|d| crate::neo::vendor::of(&d) == 0x1002);
+         larp_shader::emit::set_host_amd(is_amd);
+@@ -15382,3 +15382,3 @@ impl Host {
+             .and_then(|a| unsafe { a.GetDesc1() }.ok())
+-            .is_some_and(|d| d.VendorId == 0x1002)
++            .is_some_and(|d| crate::neo::vendor::of(&d) == 0x1002)
+     }
+@@ -15390,3 +15390,3 @@ impl Host {
+             .and_then(|a| unsafe { a.GetDesc1() }.ok())
+-            .is_some_and(|d| d.VendorId == 0x10de && d.DedicatedVideoMemory > 0)
++            .is_some_and(|d| crate::neo::vendor::of(&d) == 0x10de && d.DedicatedVideoMemory > 0)
+     }
+@@ -15408,3 +15408,3 @@ impl Host {
+             };
+-            if desc.VendorId != 0x10de {
++            if crate::neo::vendor::of(&desc) != 0x10de {
+                 return false;
+@@ -15439,3 +15439,3 @@ impl Host {
+             let desc = unsafe { adapter.GetDesc1() }.ok()?;
+-            if desc.VendorId != 0x10de {
++            if crate::neo::vendor::of(&desc) != 0x10de {
+                 return None;
+diff --git a/crates/larp-gpu/src/mfg.rs b/crates/larp-gpu/src/mfg.rs
+index d4a49b52..ad41f279 100644
+--- a/crates/larp-gpu/src/mfg.rs
++++ b/crates/larp-gpu/src/mfg.rs
+@@ -120,3 +120,3 @@ fn arch_from_desc(
+ ) -> Option<Arch> {
+-    if (desc.Flags & skip_flags) != 0 || desc.VendorId != 0x10DE {
++    if (desc.Flags & skip_flags) != 0 || crate::neo::vendor::of(desc) != 0x10DE {
+         return None;
+@@ -230,3 +230,3 @@ pub fn set_device_adapter(luid: windows::Win32::Foundation::LUID) {
+     };
+-    let detected = if desc.VendorId == 0x10DE {
++    let detected = if crate::neo::vendor::of(&desc) == 0x10DE {
+         let len = desc
+diff --git a/crates/larp-gpu/src/neo.rs b/crates/larp-gpu/src/neo.rs
+index 1c08325b..5894de53 100644
+--- a/crates/larp-gpu/src/neo.rs
++++ b/crates/larp-gpu/src/neo.rs
+@@ -15,2 +15,4 @@ pub(crate) mod card;
+ pub(crate) mod blobs;
++// LarpCity Neo: the card's vendor past a DXGI wrapper's spoofing (amd/0001).
++pub(crate) mod vendor;
+ 
+diff --git a/crates/larp-gpu/src/neo/vendor.rs b/crates/larp-gpu/src/neo/vendor.rs
+new file mode 100644
+index 00000000..727207bb
+--- /dev/null
++++ b/crates/larp-gpu/src/neo/vendor.rs
+@@ -0,0 +1,167 @@
++//! LarpCity Neo (amd/0001): the card's own PCI vendor, as the WDDM kernel gives it, in place of
++//! the one DXGI reports, which a DXGI wrapper can spoof.
++//!
++//! OptiScaler loaded as `bin\dxgi.dll` with `Dxgi = auto` reports an AMD card as an
++//! `NVIDIA GeForce RTX 4090` (`0x10de`) once it finds `bin\dlss\nvngx_dlss.dll`. The layer then
++//! runs an AMD card without its AMD shader workarounds (`set_host_amd(false)`: no
++//! `LARP_HEAP_FIRST_LANE`, no live quads, no coherent views, no BVH fences), and `amdxc64.dll`
++//! miscompiles pixel programs such as `35dff73759428365` into reads past the view heap: the
++//! device is removed (`0x887A0006`; Neo #76, larp #4425, #4583, #5417).
++//!
++//! The kernel's ids are read through `gdi32.dll`'s `D3DKMTQueryAdapterInfo`
++//! (`KMTQAITYPE_PHYSICALADAPTERDEVICEIDS`) for the adapter's LUID, which a user-mode DXGI wrapper
++//! does not see. Taken from larp's `5d817a33` (PR #4637 for #4583, open when taken).
++//!
++//! A difference is always said in the log, once. `LARP_NEO_REAL_VENDOR=1` makes the layer go by
++//! the kernel's vendor; off, it goes by DXGI's, as released.
++
++use std::sync::OnceLock;
++
++use windows::Win32::Foundation::LUID;
++use windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1;
++use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
++use windows::core::{s, w};
++
++/// Whether the layer goes by the kernel's vendor (`LARP_NEO_REAL_VENDOR=1`).
++fn asked() -> bool {
++    static ASKED: OnceLock<bool> = OnceLock::new();
++    super::opt_in(&ASKED, "LARP_NEO_REAL_VENDOR", "the card's vendor from the kernel, past a DXGI wrapper's")
++}
++
++/// The vendor to go by: the kernel's when it is known and not zero, otherwise DXGI's.
++pub(crate) fn resolved(dxgi: u32, kernel: Option<u32>) -> u32 {
++    match kernel {
++        Some(v) if v != 0 => v,
++        _ => dxgi,
++    }
++}
++
++/// The vendor the layer goes by for this adapter: DXGI's, or with `LARP_NEO_REAL_VENDOR=1` the
++/// kernel's. A spoofed vendor is said once either way, with what to do about it.
++pub(crate) fn of(desc: &DXGI_ADAPTER_DESC1) -> u32 {
++    let kernel = kernel_vendor(desc.AdapterLuid);
++    let real = resolved(desc.VendorId, kernel);
++    if real != desc.VendorId {
++        static SAID: OnceLock<()> = OnceLock::new();
++        let on = asked();
++        SAID.get_or_init(|| {
++            tracing::warn!(
++                dxgi_vendor = format_args!("{:#06x}", desc.VendorId),
++                card_vendor = format_args!("{real:#06x}"),
++                going_by = if on { "the card's" } else { "DXGI's" },
++                "host device: DXGI reports another vendor than the card's own (a DXGI wrapper such as \
++                 OptiScaler spoofing it); the card-specific shader workarounds follow the vendor gone by. \
++                 Set LARP_NEO_REAL_VENDOR=1, or Dxgi = false under [Spoofing] in OptiScaler.ini"
++            );
++        });
++        if on {
++            return real;
++        }
++    }
++    desc.VendorId
++}
++
++/// The adapter's PCI vendor from the WDDM kernel; `None` on Wine, for a zero LUID, or when the
++/// query is not there or fails.
++fn kernel_vendor(luid: LUID) -> Option<u32> {
++    if crate::host::on_wine() || (luid.LowPart == 0 && luid.HighPart == 0) {
++        return None;
++    }
++
++    #[repr(C)]
++    struct OpenAdapterFromLuid {
++        adapter_luid: LUID,
++        h_adapter: u32,
++    }
++    #[repr(C)]
++    struct CloseAdapter {
++        h_adapter: u32,
++    }
++    #[repr(C)]
++    struct QueryAdapterInfo {
++        h_adapter: u32,
++        kind: u32,
++        private_driver_data: *mut std::ffi::c_void,
++        private_driver_data_size: u32,
++    }
++    #[repr(C)]
++    #[derive(Default)]
++    struct DeviceIds {
++        vendor_id: u32,
++        device_id: u32,
++        sub_vendor_id: u32,
++        sub_system_id: u32,
++        revision_id: u32,
++        bus_type: u32,
++    }
++    #[repr(C)]
++    #[derive(Default)]
++    struct QueryDeviceIds {
++        physical_adapter_index: u32,
++        device_ids: DeviceIds,
++    }
++    // KMTQAITYPE_PHYSICALADAPTERDEVICEIDS (WDDM 2.0, Windows 10 and later).
++    const PHYSICAL_ADAPTER_DEVICE_IDS: u32 = 31;
++
++    type OpenFn = unsafe extern "system" fn(*mut OpenAdapterFromLuid) -> i32;
++    type QueryFn = unsafe extern "system" fn(*const QueryAdapterInfo) -> i32;
++    type CloseFn = unsafe extern "system" fn(*const CloseAdapter) -> i32;
++
++    static FNS: OnceLock<Option<(OpenFn, QueryFn, CloseFn)>> = OnceLock::new();
++    let &(open_fn, query_fn, close_fn) = FNS
++        .get_or_init(|| {
++            // SAFETY: resolving gdi32.dll's documented WDDM entry points by name; each is
++            // transmuted to its documented signature.
++            unsafe {
++                let gdi = GetModuleHandleW(w!("gdi32.dll")).or_else(|_| LoadLibraryW(w!("gdi32.dll"))).ok()?;
++                let open: OpenFn = std::mem::transmute(GetProcAddress(gdi, s!("D3DKMTOpenAdapterFromLuid"))?);
++                let query: QueryFn = std::mem::transmute(GetProcAddress(gdi, s!("D3DKMTQueryAdapterInfo"))?);
++                let close: CloseFn = std::mem::transmute(GetProcAddress(gdi, s!("D3DKMTCloseAdapter"))?);
++                Some((open, query, close))
++            }
++        })
++        .as_ref()?;
++
++    let mut open = OpenAdapterFromLuid { adapter_luid: luid, h_adapter: 0 };
++    // SAFETY: `open` is initialised and lives across the call.
++    if unsafe { open_fn(&mut open) } != 0 || open.h_adapter == 0 {
++        return None;
++    }
++    let mut ids = QueryDeviceIds::default();
++    let query = QueryAdapterInfo {
++        h_adapter: open.h_adapter,
++        kind: PHYSICAL_ADAPTER_DEVICE_IDS,
++        private_driver_data: (&mut ids as *mut QueryDeviceIds).cast(),
++        private_driver_data_size: std::mem::size_of::<QueryDeviceIds>() as u32,
++    };
++    // SAFETY: `query` points at `ids`, which outlives the call, for an open adapter.
++    let status = unsafe { query_fn(&query) };
++    let close = CloseAdapter { h_adapter: open.h_adapter };
++    // SAFETY: closes the adapter opened above, once.
++    unsafe { close_fn(&close) };
++    (status == 0 && ids.device_ids.vendor_id != 0).then_some(ids.device_ids.vendor_id)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::resolved;
++
++    #[test]
++    fn the_kernels_vendor_wins_over_a_spoofed_one() {
++        assert_eq!(resolved(0x10de, Some(0x1002)), 0x1002);
++        assert_eq!(resolved(0x10de, Some(0x8086)), 0x8086);
++        assert_eq!(resolved(0x10de, Some(0x10de)), 0x10de);
++    }
++
++    #[test]
++    fn without_the_kernels_vendor_dxgis_stands() {
++        assert_eq!(resolved(0x10de, Some(0)), 0x10de);
++        assert_eq!(resolved(0x1002, None), 0x1002);
++    }
++
++    #[test]
++    fn a_zero_luid_has_no_kernel_vendor() {
++        let desc = windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1 { VendorId: 0x10de, ..Default::default() };
++        assert_eq!(super::of(&desc), 0x10de);
++    }
++}
+diff --git a/crates/larp-gpu/src/pipeline/samplers.rs b/crates/larp-gpu/src/pipeline/samplers.rs
+index 70776464..675d7a2d 100644
+--- a/crates/larp-gpu/src/pipeline/samplers.rs
++++ b/crates/larp-gpu/src/pipeline/samplers.rs
+@@ -171,3 +171,3 @@ fn nvidia(device: &ID3D12Device) -> bool {
+             .and_then(|a| a.GetDesc1())
+-            .is_ok_and(|d| d.VendorId == 0x10de)
++            .is_ok_and(|d| crate::neo::vendor::of(&d) == 0x10de)
+     }

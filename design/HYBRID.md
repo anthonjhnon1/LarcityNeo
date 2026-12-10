@@ -362,6 +362,12 @@ Rules (the queue's README has them in full):
 | `0005-blob-writer-keeps-up` | `LARP_NEO_BLOB_WRITER`, **on** (when files are written, not what); `LARP_NEO_BLOB_FLUSH_S` (90) | Test 3: the pipeline blobs' writer (below normal priority) is starved by the workers during a first start's warm-up (about 100 blobs a minute with 44,861 queued; 54,000 in the two minutes after), and the end waits 2 s for its queue while the list of creations is saved whole, so a run closed early has its pipelines compiled again at the next start (a tester: 8,432 blobs for 83,635 pipelines). The writer runs at normal priority while 1,024 or more are queued (until 64), and the end waits for the queue up to 90 s, saying how many and whether all were written. | None (closing can take longer) | None | Write rate from the Test 3 run's file times; the effect PENDING the next tester logs |
 | `0006-manifest-runtime-vars` | none | The warm manifest's identity hashes every `LARP_` variable not listed as runtime-only; Neo's launchers and start set more (data folder, frame-rate cap, the menu's display, panel, prompts and pad choices), so a menu change dropped the whole manifest at the next start, said at debug level. Those, `LARP_ASYNC_PIPELINES` and `LARP_NEO_*` are runtime-only too. | None | None | Unit tests; not applicable in a run |
 
+### Neo's own patches for one line (`patches/rust/amd`)
+
+| Patch | Switch, default | What and why | Quality | Cache | Measured |
+|---|---|---|---|---|---|
+| `amd/0001-real-vendor-past-dxgi-spoof` | `LARP_NEO_REAL_VENDOR`, **off** (the warning is always on) | Neo #76: OptiScaler as `bindxgi.dll` (`Dxgi = auto`) reports an AMD card as an RTX 4090 (`0x10de`), so `set_host_amd(false)` leaves the AMD shader workarounds off and pixel program `35dff73759428365` reads past the view heap (`0x887A0006`). Reads the card's vendor from the WDDM kernel by LUID (larp 5d817a33, PR #4637, open), warns once on a difference and, on, goes by it at every vendor check. | None unspoofed; on a spoofed AMD card, its AMD workarounds | None (the key holds the flags) | Unit tests 404 to 407; in game PENDING (#76 reporter) |
+
 The C++ start's side is `apps/larp/neo_switches.h`:
 
 - **`neo-switches.txt` beside `larp.exe`**: `LARP_NAME=value` lines, read first thing in `main`, each set
