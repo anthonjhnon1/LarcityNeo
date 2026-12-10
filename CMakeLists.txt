@@ -568,6 +568,9 @@ if(LARP_TESTS)
   add_executable(refdiff tools/refdiff.cpp tools/refdiff_emit.cpp tools/refdiff_rules.cpp)
   # `refdiff translate`, `emit lower|io|analyses`, `translate-cache` (tools/refdiff_lower.cpp).
   target_sources(refdiff PRIVATE tools/refdiff_lower.cpp)
+  # `refdiff golden-match`: for the tests with LOCALIZED_TEXT, the goldens' English Windows system texts against
+  # the texts of this machine's language (tools/refdiff_golden.cpp).
+  target_sources(refdiff PRIVATE tools/refdiff_golden.cpp)
   # The translator end to end against the Rust (tools/refdiff_lower.cpp; cases of the Rust's `refdiff translate-gen`):
   # whole containers translated (the host shader's fields and its DXIL by hash, or the error), then `io::raise` and
   # `lower::lower` on their own, on 500 of the 20,000 cases; the module passes on the first 130 bitcode cases.
@@ -854,7 +857,7 @@ if(LARP_TESTS)
   # host.rs's device choice, barrier checks and features (tools/refdiff_gpu_host_device.cpp), 2,000 of 30,000 cases.
   target_sources(refdiff PRIVATE tools/refdiff_gpu_host_device.cpp)
   add_test(NAME refdiff_gpu_host_device COMMAND ${CMAKE_COMMAND}
-    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-device -DARGS=2000
+    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-device -DARGS=2000 -DLOCALIZED_TEXT=ON
     -DOUT=${PROJECT_BINARY_DIR}/gpu_host_device_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_host_device_golden.txt
     -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
   # host.rs's device checks at its making and its adapter's answers (tools/refdiff_gpu_host_adapter.cpp), 2,000 of 30,000.
@@ -866,20 +869,20 @@ if(LARP_TESTS)
   # host.rs's struct Host, host() and create() (tools/refdiff_gpu_host_create.cpp), 2,000 of 30,000.
   target_sources(refdiff PRIVATE tools/refdiff_gpu_host_create.cpp)
   add_test(NAME refdiff_gpu_host_create COMMAND ${CMAKE_COMMAND}
-    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-create -DARGS=2000
+    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-create -DARGS=2000 -DLOCALIZED_TEXT=ON
     -DOUT=${PROJECT_BINARY_DIR}/gpu_host_create_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_host_create_golden.txt
     -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
   # host.rs's Host answers asked once and the hooks they fill (tools/refdiff_gpu_host_answers.cpp), 2,000 of 30,000.
   target_sources(refdiff PRIVATE tools/refdiff_gpu_host_answers.cpp)
   add_test(NAME refdiff_gpu_host_answers COMMAND ${CMAKE_COMMAND}
-    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-answers -DARGS=2000
+    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-answers -DARGS=2000 -DLOCALIZED_TEXT=ON
     -DOUT=${PROJECT_BINARY_DIR}/gpu_host_answers_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_host_answers_golden.txt
     -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
   # host.rs's notes and names of host objects, Counted, read-back and upload buffers
   # (tools/refdiff_gpu_host_buffers.cpp), 2,000 of 30,000.
   target_sources(refdiff PRIVATE tools/refdiff_gpu_host_buffers.cpp)
   add_test(NAME refdiff_gpu_host_buffers COMMAND ${CMAKE_COMMAND}
-    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-buffers -DARGS=2000
+    -DREFDIFF=$<TARGET_FILE:refdiff> -DMODE=gpu-host-buffers -DARGS=2000 -DLOCALIZED_TEXT=ON
     -DOUT=${PROJECT_BINARY_DIR}/gpu_host_buffers_out.txt -DGOLDEN=${PROJECT_SOURCE_DIR}/tests/unit/gpu_host_buffers_golden.txt
     -P ${PROJECT_SOURCE_DIR}/cmake/RefdiffGolden.cmake)
   # draw.rs's State::dispatch and dispatch_mesh (tools/refdiff_gpu_draw_dispatch.cpp), 2,000 of 30,000.

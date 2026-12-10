@@ -14,6 +14,12 @@ if(NOT rc EQUAL 0)
   message(FATAL_ERROR "refdiff ${MODE} exited ${rc}")
 endif()
 execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol "${OUT}" "${GOLDEN}" RESULT_VARIABLE same)
+if(NOT same EQUAL 0 AND LOCALIZED_TEXT)
+  # LOCALIZED_TEXT: this golden holds English Windows system texts (FormatMessageW of an HRESULT/NTSTATUS); a Windows
+  # in another language writes its own, and without English installed it has no English to give. Accept a difference
+  # that is only those texts (tools/refdiff_golden.cpp); any other difference still fails.
+  execute_process(COMMAND "${REFDIFF}" golden-match "${OUT}" "${GOLDEN}" RESULT_VARIABLE same)
+endif()
 if(NOT same EQUAL 0)
   message(FATAL_ERROR "refdiff ${MODE} output differs from ${GOLDEN}")
 endif()

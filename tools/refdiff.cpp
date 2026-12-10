@@ -2093,8 +2093,11 @@ int gpu_present_run(int argc, char** argv);
 
 // tools/refdiff_lower.cpp: `refdiff translate`, `emit lower|io|analyses`, `translate-cache`; -1 where the mode is not one of its.
 int lower_run(int argc, char** argv);
+// tools/refdiff_golden.cpp: `refdiff golden-match <out> <golden>`, cmake/RefdiffGolden.cmake's second look.
+int golden_match_run(int argc, char** argv);
 
 int main(int argc, char** argv) {
+  if (argc >= 2 && std::strcmp(argv[1], "golden-match") == 0) return golden_match_run(argc, argv);
   if (const int lower = lower_run(argc, argv); lower >= 0) return lower;
   if (argc >= 3 && std::strcmp(argv[1], "emit") == 0) return emit_run(argc, argv);
   if (argc >= 3 && std::strcmp(argv[1], "resource") == 0)
