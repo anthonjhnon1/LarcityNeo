@@ -143,6 +143,7 @@ bool ip_relative(const ZydisDecodedInstruction& insn, const ZydisDecodedOperand*
 namespace detail {
 
 std::optional<Displaced> displaced(std::span<const u8> code, uptr target) {
+  if (code.size() < 5) return std::nullopt;
   ZydisDecoder decoder;
   if (ZYAN_FAILED(ZydisDecoderInit(&decoder, ZYDIS_MACHINE_MODE_LONG_64, ZYDIS_STACK_WIDTH_64))) return std::nullopt;
   // As iced's defaults.
@@ -174,6 +175,9 @@ std::optional<Displaced> displaced(std::span<const u8> code, uptr target) {
     }
     len += insn.length;
   }
+  // The displaced bytes' end, refused where it would wrap (upstream #5567).
+  if (target > ~uptr{0} - len) return std::nullopt;
+  const uptr displaced_end = target + len;
   usize at = len;
   while (at < code.size()) {
     if (ZYAN_FAILED(ZydisDecoderDecodeFull(&decoder, code.data() + at, code.size() - at, &insn, operands))) break;
@@ -181,7 +185,9 @@ std::optional<Displaced> displaced(std::span<const u8> code, uptr target) {
     if (kind == Flow::Conditional || kind == Flow::Unconditional) {
       ZyanU64 to = 0;
       if (ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&insn, &operands[0], static_cast<ZyanU64>(target + at), &to))) {
-        if (to > target && to < target + len) return std::nullopt;
+        // A branch into the displaced bytes, the entry itself included (a
+        // loop back to the function's start), would land in the hook's jump.
+        if (to >= target && to < displaced_end) return std::nullopt;
       }
     }
     at += insn.length;
@@ -204,7 +210,11 @@ std::optional<usize> replay_slot(u32 left) noexcept {
 }  // namespace detail
 
 detour::Res<> detour_found(uptr target, uptr end, uptr hook, std::atomic<uptr>& original) noexcept {
-  // By contract `[target, end)` is mapped code that starts at an instruction.
+  // By contract `[target, end)` is mapped code that starts at an instruction;
+  // a null, inverted or too short range is refused before it is read.
+  if (target == 0 || end < target || end - target < 5) {
+    return std::unexpected(detour::Error{detour::Errc::OtherCode, target});
+  }
   const std::span<const u8> code(reinterpret_cast<const u8*>(target), end - target);
   const std::optional<detail::Displaced> found = detail::displaced(code, target);
   if (!found) return std::unexpected(detour::Error{detour::Errc::OtherCode, target});

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <initializer_list>
@@ -308,9 +309,11 @@ TEST(replay_displaced_refuses_branches) {
   // The same with a conditional branch.
   const u8 cond[] = {0x48, 0x83, 0xEC, 0x28, 0x90, 0x74, 0xFD, 0xC3};
   CHECK(!replay::detail::displaced(cond, 0x140001000).has_value());
-  // A jump to the function's start is to no displaced instruction's middle.
+  // A jump to the function's start is refused too (upstream #5567): after
+  // the detour it would run the hook's jump again with the function's frame
+  // already set up.
   const u8 start[] = {0x48, 0x83, 0xEC, 0x28, 0x90, 0xEB, 0xF9, 0xC3};
-  CHECK(replay::detail::displaced(start, 0x140001000).has_value());
+  CHECK(!replay::detail::displaced(start, 0x140001000).has_value());
   // And one to just behind the displaced bytes is fine too.
   const u8 behind[] = {0x48, 0x83, 0xEC, 0x28, 0x90, 0x90, 0xEB, 0xFD, 0xC3};
   CHECK(replay::detail::displaced(behind, 0x140001000).has_value());
@@ -533,4 +536,38 @@ TEST(replay_passes_use_the_count_captured_by_begin) {
   CHECK(!replay::detail::replay_slot(3).has_value());
   replay::replay_for({});
   CHECK(replay::detail::snapshot_added_count() == 0);
+}
+
+// Upstream #5567 (replay.rs `displaced_rejects_inverted_null_and_too_short_ranges`,
+// `displaced_rejects_internal_branches_into_entry_and_interior_only`,
+// `displaced_tracks_rip_relative_and_direct_call_offsets_and_guards_overflow`).
+TEST(replay_displaced_refuses_branches_to_the_entry_and_bad_ranges) {
+  std::atomic<uptr> original{0};
+  // Null, inverted and too short ranges are refused before anything is read.
+  CHECK(!replay::detour_found(0, 16, 0x1000, original).has_value());
+  CHECK(!replay::detour_found(0x1000, 0x0ff0, 0x1000, original).has_value());
+  CHECK(!replay::detour_found(0x1000, 0x1004, 0x1000, original).has_value());
+  const u8 four[] = {0x90, 0x90, 0x90, 0x90};
+  CHECK(!replay::detail::displaced(four, 0x1000).has_value());
+
+  constexpr uptr kTarget = 0x1'4000'1000;
+  // sub rsp, 28h (4 bytes); test rcx, rcx (3): seven displaced bytes.
+  const auto with = [](std::initializer_list<u8> tail) {
+    std::vector<u8> v = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x85, 0xC9};
+    v.insert(v.end(), tail);
+    return v;
+  };
+  // jne / jmp back to the entry itself, and jne into its interior: refused.
+  CHECK(!replay::detail::displaced(with({0x75, 0xF7, 0xC3}), kTarget).has_value());
+  CHECK(!replay::detail::displaced(with({0xEB, 0xF7, 0xC3}), kTarget).has_value());
+  CHECK(!replay::detail::displaced(with({0x75, 0xFB, 0xC3}), kTarget).has_value());
+  // A branch to just after the displaced bytes is fine.
+  const auto after = replay::detail::displaced(with({0x90, 0x75, 0xFD, 0xC3}), kTarget);
+  REQUIRE(after.has_value());
+  CHECK(after->bytes.size() == 7);
+  CHECK(after->relative.empty());
+
+  // The displaced bytes' end past the top of the address space: refused.
+  const u8 load[] = {0x48, 0x8B, 0x05, 0x10, 0x00, 0x00, 0x00, 0xC3};
+  CHECK(!replay::detail::displaced(load, ~uptr{0} - 4).has_value());
 }
