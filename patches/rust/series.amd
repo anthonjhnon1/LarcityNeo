@@ -36,3 +36,5 @@ amd/0119-commit-headroom-guarded-builds-4499.patch
 upstream/0120-wcheap-read-unlock-5466.patch
 # #5464 (Cache: none): ray-tracing updates checked for compatibility; overlapping builds get a barrier.
 upstream/0121-rt-update-checks-barriers-5464.patch
+# #5470 (Cache: none): removed and replaced shadows retired outside BUFFERS.write().
+upstream/0122-shadow-retire-outside-lock-5470.patch
