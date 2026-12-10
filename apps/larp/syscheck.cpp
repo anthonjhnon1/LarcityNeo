@@ -130,7 +130,10 @@ CardKind card_kind(Vendor vendor, std::string_view name) noexcept {
       const usize rx = find_word(name, "RX ");
       if (rx != std::string_view::npos) {
         const u32 model = model_number(name, rx);
-        if (model != 0) kind.ray_tracing = model >= 6000;
+        if (model != 0) {
+          kind.ray_tracing = model >= 6000;
+          kind.hags = model >= 7000;
+        }
       }
       break;
     }
@@ -255,7 +258,9 @@ Advice recommend(const Profile& pc, const Current& now) {
     advice.notes.push_back(std::format("{} graphics adapters: the game runs on \"{}\". If that is not the fast one, "
                                        "set larp.exe to High performance in Windows' graphics settings",
                                        pc.cards, pc.card));
-  if (pc.hags && !*pc.hags)
+  // Not where the card's driver has no such scheduling to turn on (#75: an
+  // RX 6800 XT was told to).
+  if (pc.hags && !*pc.hags && kind.hags != std::optional<bool>(false))
     advice.notes.push_back("hardware-accelerated GPU scheduling is off in Windows' graphics settings: the layer's two "
                            "queues may not overlap without it");
   if (pc.display_h && advice.mode == Mode::Default) {

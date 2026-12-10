@@ -81,9 +81,26 @@ TEST(syscheck_knows_cards_by_their_names) {
   CHECK(syscheck::card_kind(Vendor::Amd, "AMD Radeon RX 5500 XT").ray_tracing == std::optional<bool>(false));
   CHECK(syscheck::card_kind(Vendor::Amd, "Radeon RX 580 Series").ray_tracing == std::optional<bool>(false));
   CHECK(syscheck::card_kind(Vendor::Intel, "Intel(R) Arc(TM) A380 Graphics").ray_tracing == std::optional<bool>(true));
+  // AMD's hardware GPU scheduling: from the RX 7000 series on.
+  CHECK(syscheck::card_kind(Vendor::Amd, "AMD Radeon RX 6800 XT").hags == std::optional<bool>(false));
+  CHECK(syscheck::card_kind(Vendor::Amd, "AMD Radeon RX 7700 XT").hags == std::optional<bool>(true));
+  CHECK(syscheck::card_kind(Vendor::Amd, "AMD Radeon RX 9070 XT").hags == std::optional<bool>(true));
+  CHECK(!syscheck::card_kind(Vendor::Nvidia, "NVIDIA GeForce RTX 3060").hags.has_value());
   // A name the rules do not know is unknown, not a guess.
   CHECK(!syscheck::card_kind(Vendor::Amd, "AMD Radeon(TM) Graphics").ray_tracing.has_value());
   CHECK(!syscheck::card_kind(Vendor::Unknown, "").ray_tracing.has_value());
+}
+
+// #75: no advice to turn on hardware GPU scheduling for a card whose driver has none.
+TEST(syscheck_advises_hags_only_where_the_card_has_it) {
+  constexpr std::string_view kHags = "hardware-accelerated GPU scheduling is off";
+  for (const auto& [card, advised] : {std::pair<std::string_view, bool>{"AMD Radeon RX 6800 XT", false},
+                                      {"AMD Radeon RX 7700 XT", true},
+                                      {"NVIDIA GeForce RTX 4070", true}}) {
+    Profile pc = pc_with(card, card.starts_with("AMD") ? Vendor::Amd : Vendor::Nvidia, 12288);
+    pc.hags = false;
+    CHECK(note_with(syscheck::recommend(pc, Current{}), kHags) == advised);
+  }
 }
 
 TEST(syscheck_recommends_lowest_for_a_4_gb_gtx) {
