@@ -176,6 +176,8 @@ std::atomic<bool> g_live{false};
 // subsystem init 0.0, and its per-frame consumer divides by it, so
 // `lod_scale_once` puts the asked value back.
 std::atomic<u32> g_lod_want{0};
+// The option whose value the hold keeps.
+constexpr std::string_view kLodKey = "object_detail_distance";
 // Where the title keeps that scale in the image (0 until apps/larp's
 // `lod_scale` hook installed it).
 std::atomic<uptr> g_lod_scale_at{0};
@@ -833,10 +835,10 @@ void applying(u8* block) {
   s.applied = true;
   std::vector<std::string> put_in;
   for (Opt& o : s.opts) {
-    // As the release has it: the key by its name before the rename
-    // (`object_detail_distance` now), which no option carries any more, so
-    // nothing is asked of the hold.
-    if (o.def->key == std::string_view("lod_scale")) detail::lod_want(o.written());
+    // The option the hold keeps, by its name since the rename from
+    // `lod_scale` (upstream 68ea643b; the release matched the old name, which
+    // no option carries any more, so nothing was asked of the hold).
+    if (o.def->key == kLodKey) detail::lod_want(o.written());
     const std::optional<double> was = get(block, o.def->target);
     if (!was) continue;
     const std::optional<double> v = o.written();
@@ -859,10 +861,10 @@ void applying(u8* block) {
         put_in.empty() ? std::string("nothing of ours in it") : std::format("ours put in: {}", joined(put_in)));
 }
 
-void asking(uptr manager) {
-  // Before any return: a frame that hands nothing over still corrects the
-  // scale the title's LOD start-up or its subsystem init has replaced.
-  lod_scale_once();
+namespace {
+
+// `asking`'s hand-over of a waiting change to the manager's set.
+void hand_over(uptr manager) {
   if (!g_queued.load(std::memory_order_acquire)) return;
   // Aligned as the title's own blocks; a copy the title only reads.
   alignas(16) u8 block[(BLOCK_SIZE + 15) / 16 * 16] = {};
@@ -885,6 +887,11 @@ void asking(uptr manager) {
       const Pick pick = *o.queued;
       o.queued.reset();
       o.running = pick;
+      // The hold follows the change now: the set may take it as no change
+      // (the title's block already held that value), and then no apply
+      // follows to update it, e.g. `1` to `default` with the title's own `1`
+      // (upstream 68ea643b).
+      if (o.def->key == kLodKey) detail::lod_want(o.written());
       if (!o.def->target.in_block()) continue;
       const std::optional<double> v = pick ? std::optional<double>(o.def->choices[*pick].value) : o.title;
       if (!v) continue;
@@ -901,6 +908,16 @@ void asking(uptr manager) {
   const u8 changed = set(manager, reinterpret_cast<uptr>(block));
   say("settings       given at once to the title's settings manager (thread {}): {}{}", GetCurrentThreadId(),
       joined(given), (changed & 1) != 0 ? "" : "; it took no change");
+}
+
+}  // namespace
+
+void asking(uptr manager) {
+  hand_over(manager);
+  // On every path, after the hand-over: the frame of a change already holds
+  // its value, and a frame that hands nothing over still corrects the scale
+  // the title's LOD start-up or its subsystem init has replaced.
+  lod_scale_once();
 }
 
 namespace detail {

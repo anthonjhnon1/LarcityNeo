@@ -317,6 +317,27 @@ TEST(release_settings_lod_hold_and_legacy_ui_size) {
   CHECK(!settings::live());
   settings::detail::reset_for_test();
 
+  // Upstream 68ea643b: the hold follows `object_detail_distance` (the key
+  // since the rename from `lod_scale`) through the title's apply.
+  {
+    const gs::Setting* detail = setting("object_detail_distance");
+    REQUIRE(detail != nullptr);
+    clear_settings_env();
+    const Dir dir("larp_release_lod_");
+    const std::filesystem::path path = dir.path / "settings.ini";
+    write(path, "[untested]\nobject_detail_distance = 0.5\n");
+    settings::detail::reset_for_test();
+    settings::set_layer({});
+    settings::load(path);
+    std::vector<u8> block(gs::BLOCK_SIZE, 0);
+    settings::applying(block.data());
+    cell = bits(1.0f);
+    settings::lod_scale_at(at);
+    settings::asking(0);
+    CHECK(cell == bits(0.5f));
+    settings::detail::reset_for_test();
+  }
+
   CHECK(settings::detail::legacy_ui_size(std::nullopt) == (std::pair<u32, u32>{3840, 2160}));
   CHECK(settings::detail::legacy_ui_size(std::pair<u32, u32>{5120, 2160}) == (std::pair<u32, u32>{5120, 2160}));
 }
