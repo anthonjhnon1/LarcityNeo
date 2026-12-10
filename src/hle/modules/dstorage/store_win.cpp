@@ -623,6 +623,24 @@ bool check() noexcept {
 #endif
 }
 
+// The store could not be opened: nothing is written, and what was queued
+// while it loaded is let go (its bytes count against kQueueBytes until then,
+// and no writer will ever take it). Under the queue's lock, so no put()
+// racing it queues after the clear (upstream #3292).
+static void fail_open() {
+  g_state.store(kFailed, std::memory_order_release);
+  if (g_store == nullptr) {
+    g_writing.store(false, std::memory_order_release);
+    return;
+  }
+  std::deque<Entry> dropped;
+  {
+    std::lock_guard lock(g_store->queue_mu);
+    g_writing.store(false, std::memory_order_release);
+    dropped.swap(g_store->queue);
+  }
+}
+
 void open(const Path& dir) {
   bool first = false;
   std::call_once(g_once, [&] { first = true; });
@@ -643,7 +661,7 @@ void open(const Path& dir) {
       g_state.store(kReady, std::memory_order_release);
       write(*g_store, std::move(*files));
     } else {
-      g_state.store(kFailed, std::memory_order_release);
+      fail_open();
       LARP_LOG(Warn, "dstorage", "dstorage store: cannot be opened; nothing is stored or served",
                log_arg("dir", start->dir.string()), log_arg("os", static_cast<u32>(GetLastError())));
     }
@@ -652,7 +670,7 @@ void open(const Path& dir) {
   const HANDLE t = CreateThread(nullptr, 0, static_cast<LPTHREAD_START_ROUTINE>(body), start, 0, nullptr);
   if (t == nullptr) {
     delete start;
-    g_state.store(kFailed, std::memory_order_release);
+    fail_open();
     return;
   }
   CloseHandle(t);
