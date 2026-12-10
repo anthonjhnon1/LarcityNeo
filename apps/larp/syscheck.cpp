@@ -236,6 +236,13 @@ Advice recommend(const Profile& pc, const Current& now) {
                       whole_gb(*pc.pagefile_mb)));
     }
   }
+  if (pc.dxgi_vendor)
+    add(Where::Fix, "",
+        now.amd_flavor ? "set Dxgi = false under [Spoofing] in OptiScaler.ini, or LARP_NEO_REAL_VENDOR=1 in neo-switches.txt"
+                       : "set Dxgi = false under [Spoofing] in OptiScaler.ini",
+        std::format("DXGI reports this {} card as {} (a DXGI wrapper such as OptiScaler spoofing it), and the "
+                    "graphics layer turns its card-specific shader workarounds on or off by what DXGI reports",
+                    vendor_name(pc.vendor), vendor_name(*pc.dxgi_vendor)));
   if (pc.on_battery && *pc.on_battery)
     add(Where::Fix, "", "plug the laptop in", "on battery the card and the processor run slower");
   if (pc.vendor == Vendor::Nvidia && pc.shader_heap_mb && *pc.shader_heap_mb < 1024)
@@ -296,7 +303,9 @@ std::vector<std::string> block(const Profile& pc, const Current& now, const Advi
   const CardKind kind = card_kind(pc.vendor, pc.card);
   out.push_back(std::format(
       "  card         {} ({}), {}, Windows gives this program {} now, driver {}, hardware ray tracing {}, {}",
-      pc.card.empty() ? "unknown" : pc.card, vendor_name(pc.vendor),
+      pc.card.empty() ? "unknown" : pc.card,
+      pc.dxgi_vendor ? std::format("{}; DXGI says {}", vendor_name(pc.vendor), vendor_name(*pc.dxgi_vendor))
+                     : std::string(vendor_name(pc.vendor)),
       pc.vram_mb ? std::format("{} GB ({} MiB)", whole_gb(*pc.vram_mb), *pc.vram_mb) : std::string("memory unknown"),
       or_unknown(pc.budget_mb, " MiB"), pc.driver.empty() ? "unknown" : pc.driver,
       yes_no(kind.ray_tracing, "yes", "no"), kind.dlss ? "DLSS and FSR" : "FSR (no DLSS)"));

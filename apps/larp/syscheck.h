@@ -42,6 +42,9 @@ struct Profile {
   // The card the layer takes (the first high-performance adapter).
   std::string card;
   Vendor vendor = Vendor::Unknown;
+  // What DXGI reports when it is not the card's own vendor (the kernel's): a DXGI wrapper such as OptiScaler
+  // spoofing it (#76). None when they agree or the kernel could not be asked.
+  std::optional<Vendor> dxgi_vendor;
   std::optional<u64> vram_mb;
   std::optional<u64> budget_mb;  // what Windows lets this process use of it now
   std::string driver;            // the user-mode driver's version, as 32.0.15.6094

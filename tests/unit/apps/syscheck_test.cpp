@@ -296,3 +296,29 @@ TEST(syscheck_asks_this_pc_quickly_and_without_failing) {
   CHECK(report.advice.mode == syscheck::recommend(report.pc, chosen).mode);
   CHECK(item_of(report.advice, "graphics_mode") == nullptr && report.probe_ms >= 0.0);
 }
+
+// #76: OptiScaler as bin\dxgi.dll reports an RX 9070 XT as an RTX 4090. The check names the card's own
+// vendor and what DXGI says, and asks for the wrapper's spoofing off (in the AMD build, or the switch).
+TEST(syscheck_names_a_card_whose_vendor_dxgi_spoofs) {
+  Profile pc = pc_with("NVIDIA GeForce RTX 4090", Vendor::Amd, 16191);
+  pc.dxgi_vendor = Vendor::Nvidia;
+  Current now;
+  now.amd_flavor = true;
+  const Advice advice = syscheck::recommend(pc, now);
+  const Item* const fix = fix_with(advice, "Dxgi = false");
+  REQUIRE(fix != nullptr);
+  CHECK(fix->value.find("LARP_NEO_REAL_VENDOR=1") != std::string::npos);
+  CHECK(fix->why.find("this AMD card as NVIDIA") != std::string::npos);
+  const std::vector<std::string> lines = syscheck::block(pc, now, advice);
+  bool named = false;
+  for (const std::string& line : lines) named = named || line.find("(AMD; DXGI says NVIDIA)") != std::string::npos;
+  CHECK(named);
+
+  now.amd_flavor = false;
+  const Advice release = syscheck::recommend(pc, now);
+  REQUIRE(fix_with(release, "Dxgi = false") != nullptr);
+  CHECK(fix_with(release, "Dxgi = false")->value.find("LARP_NEO_REAL_VENDOR") == std::string::npos);
+
+  pc.dxgi_vendor.reset();
+  CHECK(fix_with(syscheck::recommend(pc, now), "Dxgi = false") == nullptr);
+}

@@ -62,6 +62,49 @@ std::wstring reg_text(HKEY root, const wchar_t* key, const wchar_t* value) {
   return std::wstring(data, wcsnlen(data, std::size(data)));
 }
 
+// The card's PCI vendor from the WDDM kernel (gdi32's D3DKMTQueryAdapterInfo, physical adapter device ids),
+// which a DXGI wrapper does not see; none when the kernel cannot be asked. The same query as the AMD
+// line's patches/rust/amd/0001.
+std::optional<u32> kernel_vendor(LUID luid) {
+  if (luid.LowPart == 0 && luid.HighPart == 0) return std::nullopt;
+  struct OpenAdapterFromLuid {
+    LUID luid;
+    u32 adapter;
+  };
+  struct CloseAdapter {
+    u32 adapter;
+  };
+  struct QueryAdapterInfo {
+    u32 adapter;
+    u32 kind;
+    void* data;
+    u32 size;
+  };
+  struct QueryDeviceIds {
+    u32 physical_adapter_index;
+    u32 vendor, device, sub_vendor, sub_system, revision, bus;
+  };
+  constexpr u32 kPhysicalAdapterDeviceIds = 31;  // KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, WDDM 2.0
+  using Open = LONG(WINAPI*)(OpenAdapterFromLuid*);
+  using Query = LONG(WINAPI*)(const QueryAdapterInfo*);
+  using Close = LONG(WINAPI*)(const CloseAdapter*);
+  const HMODULE gdi = GetModuleHandleW(L"gdi32.dll") != nullptr ? GetModuleHandleW(L"gdi32.dll") : LoadLibraryW(L"gdi32.dll");
+  if (gdi == nullptr) return std::nullopt;
+  const auto open = reinterpret_cast<Open>(GetProcAddress(gdi, "D3DKMTOpenAdapterFromLuid"));
+  const auto query = reinterpret_cast<Query>(GetProcAddress(gdi, "D3DKMTQueryAdapterInfo"));
+  const auto close = reinterpret_cast<Close>(GetProcAddress(gdi, "D3DKMTCloseAdapter"));
+  if (open == nullptr || query == nullptr || close == nullptr) return std::nullopt;
+  OpenAdapterFromLuid opened{luid, 0};
+  if (open(&opened) != 0 || opened.adapter == 0) return std::nullopt;
+  QueryDeviceIds ids{};
+  const QueryAdapterInfo info{opened.adapter, kPhysicalAdapterDeviceIds, &ids, static_cast<u32>(sizeof ids)};
+  const LONG status = query(&info);
+  const CloseAdapter closing{opened.adapter};
+  close(&closing);
+  if (status != 0 || ids.vendor == 0) return std::nullopt;
+  return ids.vendor;
+}
+
 // The card, as the start reads it for the residency rule, and beside it the count of hardware adapters
 // and the driver's version.
 void probe_card(Profile& pc) {
@@ -82,6 +125,12 @@ void probe_card(Profile& pc) {
       ++pc.cards;
       const std::string name =
           utf8(std::wstring_view(desc.Description, wcsnlen(desc.Description, std::size(desc.Description))));
+      if (name == pc.card && !pc.dxgi_vendor && pc.driver.empty())
+        if (const std::optional<u32> real = kernel_vendor(desc.AdapterLuid);
+            real && vendor_of(*real) != vendor_of(desc.VendorId)) {
+          pc.dxgi_vendor = vendor_of(desc.VendorId);
+          pc.vendor = vendor_of(*real);
+        }
       LARGE_INTEGER version{};
       if (name == pc.card && pc.driver.empty() &&
           SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &version))) {
