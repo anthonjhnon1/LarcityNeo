@@ -1,0 +1,91 @@
+Upstream larp fix carried by Neo: pipeline cache writes synced and empty entries treated as misses (#4355)
+
+Purpose: A pipeline cache entry is synced to disk before it is renamed into place, and a zero-length entry (left by a crash or power loss between the rename and the data) is a miss, so it is made again instead of being served as a hit on every start.
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: none.
+Cache: none (crates/larp-pipeline is not in the shader cache key; existing entries stay valid, an empty one is made again).
+Measured: Upstream: none published. Here: applies to 06c7b857 in series order, builds, larp_unit passes as on main; not run in-game. The sync adds one flush per new entry written.
+Upstream: larpcity/larp #4355, commit 15e1720e, taken whole with `git diff -U1 15e1720e^ 15e1720e`.
+Applies-to: release 06c7b857. Not in series.amd: does not apply to 15c6efcd (cache.rs differs).
+Moves-to-C++: when the pipeline cache's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-pipeline/src/cache.rs b/crates/larp-pipeline/src/cache.rs
+index 13dd9d97..c379d789 100644
+--- a/crates/larp-pipeline/src/cache.rs
++++ b/crates/larp-pipeline/src/cache.rs
+@@ -53,3 +53,3 @@ impl Cache {
+         let path = self.path_for(&key);
+-        let found = path.is_file();
++        let found = is_usable(&path);
+         drop(looking);
+@@ -62,5 +62,12 @@ impl Cache {
+         let _guard = flight.lock().lock().unwrap_or_else(|e| e.into_inner());
+-        if path.is_file() {
++        if is_usable(&path) {
+             return Ok(path.clone());
+         }
++        // A zero-length entry can only be torn: converter output is renamed
++        // into place after a full write, and is never empty. Drop it so the
++        // rename below publishes fresh output instead of the empty file
++        // serving as a hit forever.
++        if is_empty_file(&path) {
++            let _ = std::fs::remove_file(&path);
++        }
+         let output = converter
+@@ -90,3 +97,5 @@ impl Cache {
+         };
+-        let written = file.write_all(&output);
++        // Sync before publishing so a crash cannot leave a renamed entry
++        // whose contents never reached disk.
++        let written = file.write_all(&output).and_then(|()| file.sync_all());
+         drop(file);
+@@ -97,3 +106,3 @@ impl Cache {
+             // converted. If the destination now exists, treat it as a hit.
+-            if path.is_file() {
++            if is_usable(&path) {
+                 return Ok(path.clone());
+@@ -106,2 +115,14 @@ impl Cache {
+ 
++/// Whether `path` holds usable cache output: an existing non-empty file.
++/// A zero-length file is torn output (entries are published by renaming a
++/// fully written temp file, and converter output is never empty), so it
++/// must not satisfy a hit.
++fn is_usable(path: &Path) -> bool {
++    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0)
++}
++
++fn is_empty_file(path: &Path) -> bool {
++    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
++}
++
+ type FlightMap = HashMap<PathBuf, Arc<Mutex<()>>>;
+@@ -336,2 +357,28 @@ mod tests {
+     }
++
++    #[test]
++    fn zero_length_entry_is_reconverted() {
++        let dir = TestDir::new();
++        let cache = &dir.0;
++        let calls = AtomicUsize::new(0);
++        let converter = TestConverter(|input: &[u8]| {
++            calls.fetch_add(1, Ordering::Relaxed);
++            Ok(input.iter().rev().copied().collect())
++        });
++        let key = CacheKey::new(&converter, b"torn");
++        let path = cache.path_for(&key);
++        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
++        std::fs::write(&path, b"").unwrap();
++        let published = cache.get_or_convert(&converter, b"torn").unwrap();
++        assert_eq!(std::fs::read(&published).unwrap(), b"nrot");
++        assert_eq!(
++            calls.load(Ordering::Relaxed),
++            1,
++            "empty entry must reconvert"
++        );
++        // The repaired entry now hits without reconverting again.
++        let warm = cache.get_or_convert(&converter, b"torn").unwrap();
++        assert_eq!(std::fs::read(&warm).unwrap(), b"nrot");
++        assert_eq!(calls.load(Ordering::Relaxed), 1);
++    }
+ }

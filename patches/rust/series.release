@@ -25,6 +25,12 @@ upstream/0110-slfg-camera-3838.patch
 common/0007-fg-missing-runtime-4191.patch
 # Test 5, upstream #3844 (in #4512; Cache: none): no panic when a table's list before is short of records.
 common/0008-table-list-records-3844.patch
+# Merged upstream after the pin (Cache: none): typed buffer views checked against the host's formats (#4179),
+# pipeline cache writes synced and empty entries made again (#4355), DLSS frame generation given up when NGX
+# refuses it (#3280). Not in series.amd (the first two do not apply there; the third is NVIDIA-only).
+upstream/0113-buffer-view-formats-4179.patch
+upstream/0114-pipeline-cache-sync-4355.patch
+upstream/0115-dlssfg-give-up-3280.patch
 
 # Open (not merged) upstream changes, each OFF behind a switch until it is gated here. Only those whose
 # code is exactly the release's while the switch is off; the others are in series.release-open-extra.
