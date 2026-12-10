@@ -28,6 +28,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -124,6 +125,24 @@ inline constexpr usize kCarriesKept = 1024;
 [[nodiscard]] constexpr bool heap_range_fits(usize size, usize offset, usize len) noexcept {
   return len <= ~usize{0} - offset && offset + len <= size;
 }
+
+// The device address of output block `write` of a ring at `base`; none past
+// 4 GiB, where the sum used to wrap to a low address (upstream #5534).
+[[nodiscard]] constexpr std::optional<u32> step_output_address(u32 base, u32 write) noexcept {
+  const u64 address = u64{base} + u64{write} * kBlockBytes;
+  if (address > UINT32_MAX) return std::nullopt;
+  return static_cast<u32>(address);
+}
+
+// Writes the completion word 1 at `notification` when it is non-zero,
+// 4-byte aligned and all four bytes lie in one live heap block.
+bool write_notification(u32 notification);
+
+// For tests. Holds the memory of the heap block with `len` bytes at `apu`
+// (none: no block holds them), as a decoder pass does while it uses them.
+[[nodiscard]] std::shared_ptr<void> heap_hold(u32 apu, usize len);
+// Heap blocks whose host memory is still allocated.
+[[nodiscard]] usize heap_backings_live() noexcept;
 
 // Whether an opt-in `LARP_*` switch, given as the environment returns it
 // (none: unset), is on: set to anything but nothing, 0, off or false.

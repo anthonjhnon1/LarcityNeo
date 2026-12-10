@@ -80,16 +80,41 @@ bool env_switch_on(const char* name) {
 
 // The APU heap.
 
-struct Block {
-  usize size;
-  u32 apu;
+std::atomic<usize> g_backings_live{0};
+
+// The host memory of one heap block. Shared, so a decoder pass or a
+// submit still using bytes of a block keeps them allocated when the title
+// frees the block on another thread (upstream #5534): freed with the last
+// holder.
+struct Backing {
+  u8* ptr;
   // What was allocated on the host (the Rust's layout).
   usize alloc_size;
   usize alloc_align;
-  // From the non-cached heap (`APU_ALLOC_NONCACHED`).
-  bool non_cached;
   // Held in the process's working set (`LARP_AUDIO_LOCK`).
   bool locked;
+
+  Backing(u8* p, usize size, usize align, bool lock) noexcept
+      : ptr(p), alloc_size(size), alloc_align(align), locked(lock) {
+    g_backings_live.fetch_add(1, std::memory_order_relaxed);
+  }
+  Backing(const Backing&) = delete;
+  Backing& operator=(const Backing&) = delete;
+  ~Backing();
+};
+
+struct Block {
+  usize size;
+  u32 apu;
+  std::shared_ptr<Backing> backing;
+  // From the non-cached heap (`APU_ALLOC_NONCACHED`).
+  bool non_cached;
+};
+
+// Bytes of a live heap block, kept allocated while this lives.
+struct HeapSlice {
+  std::shared_ptr<Backing> hold;
+  std::span<u8> bytes;
 };
 
 struct Heap {
@@ -217,8 +242,9 @@ std::expected<Allocation, HeapRefusal> heap_alloc(usize size, usize align, bool 
     }
     std::memset(ptr, 0, alloc_size);
     const bool locked = lock_audio_pages(ptr, alloc_size);
-    h.blocks.insert_or_assign(reinterpret_cast<usize>(ptr),
-                              Block{size, apu, alloc_size, alloc_align, non_cached, locked});
+    h.blocks.insert_or_assign(
+        reinterpret_cast<usize>(ptr),
+        Block{size, apu, std::make_shared<Backing>(ptr, alloc_size, alloc_align, locked), non_cached});
     h.by_apu.insert_or_assign(apu, reinterpret_cast<usize>(ptr));
   }
   // The big ones are named in the log: they are the title's audio memory
@@ -230,21 +256,28 @@ std::expected<Allocation, HeapRefusal> heap_alloc(usize size, usize align, bool 
   return Allocation{ptr, apu};
 }
 
+Backing::~Backing() {
+  if (locked) unlock_audio_pages(ptr, alloc_size);
+  // Allocated by heap_alloc with this alignment.
+  ::operator delete(ptr, std::align_val_t{alloc_align});
+  g_backings_live.fetch_sub(1, std::memory_order_relaxed);
+}
+
 void heap_free(u8* ptr) {
-  Block block{};
+  std::shared_ptr<Backing> backing;
   {
     Heap& h = heap();
     const std::lock_guard guard(h.lock);
     const auto it = h.blocks.find(reinterpret_cast<usize>(ptr));
     if (it == h.blocks.end()) return;
-    block = it->second;
-    h.blocks.erase(it);
+    const Block& block = it->second;
+    backing = block.backing;
     h.by_apu.erase(block.apu);
-    h.ranges.give_back(block.apu, block.apu + static_cast<u32>(block.alloc_size));
+    h.ranges.give_back(block.apu, block.apu + static_cast<u32>(backing->alloc_size));
+    h.blocks.erase(it);
   }
-  if (block.locked) unlock_audio_pages(ptr, block.alloc_size);
-  // Allocated by heap_alloc with this alignment.
-  ::operator delete(ptr, std::align_val_t{block.alloc_align});
+  // Outside the heap lock; the memory goes once no slice of it is in use.
+  backing.reset();
 }
 
 // The device address of any byte of a heap block, 0 elsewhere.
@@ -277,8 +310,8 @@ u8* heap_unmap(u32 apu) {
 
 // `len` bytes of title memory at a device address, if one heap block holds
 // them all. Inside a live heap block, which the title and the audio hardware
-// share like on the console.
-std::optional<std::span<u8>> heap_bytes(u32 apu, usize len) {
+// share like on the console; the slice keeps the block's memory allocated.
+std::optional<HeapSlice> heap_bytes(u32 apu, usize len) {
   Heap& h = heap();
   const std::lock_guard guard(h.lock);
   auto it = h.by_apu.upper_bound(apu);
@@ -286,8 +319,9 @@ std::optional<std::span<u8>> heap_bytes(u32 apu, usize len) {
   --it;
   const usize offset = apu - it->first;
   const usize host = it->second;
-  if (detail::heap_range_fits(h.blocks.at(host).size, offset, len)) {
-    return std::span<u8>(reinterpret_cast<u8*>(host + offset), len);
+  const Block& block = h.blocks.at(host);
+  if (detail::heap_range_fits(block.size, offset, len)) {
+    return HeapSlice{block.backing, std::span<u8>(block.backing->ptr + offset, len)};
   }
   return std::nullopt;
 }
@@ -392,12 +426,12 @@ bool save_carry(const ContextWords& context, const xma::Decoder& decoder) {
   Carries& c = carries();
   const std::lock_guard guard(c.lock);
   // A marker already there names a carry nobody went on from: replaced.
-  if (const auto old = carry_mark(*out, channels)) c.kept.erase(*old);
+  if (const auto old = carry_mark(out->bytes, channels)) c.kept.erase(*old);
   const u64 key = c.next;
   c.next += 1;
   c.kept.insert_or_assign(key, decoder.carry());
   while (c.kept.size() > detail::kCarriesKept) c.kept.erase(c.kept.begin());
-  u8* const bytes = out->data();
+  u8* const bytes = out->bytes.data();
   std::memcpy(bytes, detail::kCarryTag, 4);
   bytes[4] = static_cast<u8>(channels);
   bytes[5] = bytes[6] = bytes[7] = 0;
@@ -413,9 +447,9 @@ std::optional<xma::Carry> take_carry(const ContextWords& context, usize channels
   if (address == 0) return std::nullopt;
   const auto bytes = heap_bytes(address, kCarryMarkBytes);
   if (!bytes) return std::nullopt;
-  const auto key = carry_mark(*bytes, channels);
+  const auto key = carry_mark(bytes->bytes, channels);
   if (!key) return std::nullopt;
-  std::memset(bytes->data(), 0, 4);
+  std::memset(bytes->bytes.data(), 0, 4);
   Carries& c = carries();
   const std::lock_guard guard(c.lock);
   const auto it = c.kept.find(*key);
@@ -719,10 +753,10 @@ bool decode(DecoderContext& context, Voice& voice) {
   }
   usize at = context.field(2, 0, 26);
   if (at < 32) {
-    const auto head = xma::packet(*data, 0);
+    const auto head = xma::packet(data->bytes, 0);
     at = 32 + (head ? static_cast<usize>(head->first_frame_bit) : 0);
   }
-  const auto frame = xma::read_frame_into(*data, at, voice.frame_buf);
+  const auto frame = xma::read_frame_into(data->bytes, at, voice.frame_buf);
   if (!frame) {
     // This input is used up.
     context.set_field(0, 20 + current, 1, 0);
@@ -798,8 +832,10 @@ bool step(Context context, Voice& voice, std::mutex& ring) {
   // A write block past the ring's end wraps. Only the decoder moves this
   // write position; the samples are in place before the ring lock is taken.
   const u32 write = decoding.field(0, 27, 5) % size;
-  const usize address = static_cast<usize>(decoding.get(7)) + static_cast<usize>(write) * kBlockBytes;
-  const auto out = heap_bytes(static_cast<u32>(address), kBlockBytes);
+  // An address past 4 GiB names no heap block (it used to wrap to a low one).
+  const auto address = detail::step_output_address(decoding.get(7), write);
+  if (!address) return false;
+  const auto out = heap_bytes(*address, kBlockBytes);
   if (!out) return false;
   const usize take = std::min(voice.pcm.size(), kSamplesPerBlock);
   i16 peak = voice.trace.peak;
@@ -807,10 +843,10 @@ bool step(Context context, Voice& voice, std::mutex& ring) {
     const i16 sample = voice.pcm[i];
     peak = std::max(peak, saturating_abs(sample));
     const u16 bits = static_cast<u16>(sample);
-    (*out)[2 * i] = static_cast<u8>(bits & 0xff);
-    (*out)[2 * i + 1] = static_cast<u8>(bits >> 8);
+    out->bytes[2 * i] = static_cast<u8>(bits & 0xff);
+    out->bytes[2 * i + 1] = static_cast<u8>(bits >> 8);
   }
-  if (take < kSamplesPerBlock) std::memset(out->data() + 2 * take, 0, 2 * (kSamplesPerBlock - take));
+  if (take < kSamplesPerBlock) std::memset(out->bytes.data() + 2 * take, 0, 2 * (kSamplesPerBlock - take));
   voice.trace.peak = peak;
   voice.pcm.erase(voice.pcm.begin(), voice.pcm.begin() + static_cast<std::ptrdiff_t>(take));
   voice.trace.produced += kSamplesPerBlock / decoding.channels();
@@ -1076,12 +1112,7 @@ Hresult acp_submit(Acp* self, u32 command, u64 id, u32 /*frame*/, const void* da
     put_le(done + 12, state.frame(), 4);
     state.post(detail::kCommandCompleted, done);
   }
-  if (notification != 0) {
-    if (u8* at = heap_unmap(notification)) {
-      // A u32 in a heap block, which the title reads as volatile.
-      *reinterpret_cast<volatile u32*>(at) = 1;
-    }
-  }
+  detail::write_notification(notification);
   return kOk;
 }
 
@@ -1161,6 +1192,24 @@ bool env_switch_on_value(std::optional<std::string_view> value) noexcept {
 }
 
 bool should_report_flowgraph(std::set<u32>& seen, u32 flowgraph) { return seen.insert(flowgraph).second; }
+
+bool write_notification(u32 notification) {
+  if (notification == 0 || notification % 4 != 0) return false;
+  // All four bytes in one live block, kept allocated across the store.
+  const auto word = heap_bytes(notification, sizeof(u32));
+  if (!word) return false;
+  // Block bases are 16-byte aligned and the address 4-byte, so the u32 is
+  // aligned; the title reads it as volatile.
+  std::atomic_ref<u32>(*reinterpret_cast<u32*>(word->bytes.data())).store(1, std::memory_order_release);
+  return true;
+}
+
+std::shared_ptr<void> heap_hold(u32 apu, usize len) {
+  auto slice = heap_bytes(apu, len);
+  return slice ? std::shared_ptr<void>(std::move(slice->hold)) : nullptr;
+}
+
+usize heap_backings_live() noexcept { return g_backings_live.load(std::memory_order_relaxed); }
 
 std::optional<u32> ApuRanges::take(u32 size, u32 align) {
   if (free.empty() && !created) free.emplace(kApuBase, UINT32_MAX);
@@ -1286,8 +1335,8 @@ Hresult ApuHeapGetState(ApuHeapState* state, u32 flags) {
     if (block.non_cached != non_cached) continue;
     s.allocations += 1;
     s.bytes_allocated = saturating(s.bytes_allocated, block.size);
-    s.bytes_lost = saturating(s.bytes_lost, block.alloc_size - block.size);
-    used += block.alloc_size;
+    s.bytes_lost = saturating(s.bytes_lost, block.backing->alloc_size - block.size);
+    used += block.backing->alloc_size;
   }
   const u64 total = h.sizes[non_cached ? 1 : 0];
   s.bytes_free = static_cast<u32>(total > used ? total - used : 0);

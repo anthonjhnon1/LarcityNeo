@@ -1574,3 +1574,47 @@ TEST(dsp_worker_bounds_a_burst_and_writes_nothing_after_deactivation) {
   CHECK(dsp::XDspDeactivate(stream) == 0);
   CHECK(dsp::XDspDisconnect(connection) == 0);
 }
+
+// Upstream #5534 (audio.rs `step_output_address_rejects_u32_overflow_wraparound`,
+// `write_notification_rejects_unaligned_and_tail_out_of_bounds`), and the
+// block memory a decoder pass holds outliving `ApuFree`.
+TEST(audio_heap_slices_hold_and_writes_are_bounded) {
+  using audio::detail::kBlockBytes;
+  using audio::detail::step_output_address;
+  CHECK(step_output_address(0x1'0000, 0) == std::optional<u32>(0x1'0000));
+  CHECK(step_output_address(0x1'0000, 3) == std::optional<u32>(static_cast<u32>(0x1'0000 + 3 * kBlockBytes)));
+  // These wrapped around to a low address before.
+  CHECK(!step_output_address(0xFFFF'FE00, 2));
+  CHECK(!step_output_address(0xFFFF'FF00, 1));
+
+  void* p = nullptr;
+  u32 apu = 0;
+  REQUIRE(audio::ApuAlloc(&p, &apu, 10, 16, 0) == kOk);
+  const u8* bytes = static_cast<const u8*>(p);
+  const auto all_zero = [&] {
+    bool zero = true;
+    for (usize i = 0; i < 10; ++i) zero = zero && bytes[i] == 0;
+    return zero;
+  };
+  CHECK(!audio::detail::write_notification(0));
+  CHECK(!audio::detail::write_notification(apu + 1));
+  // apu + 8 .. apu + 12 runs 2 bytes past a 10-byte block.
+  CHECK(!audio::detail::write_notification(apu + 8));
+  CHECK(all_zero());
+  CHECK(audio::detail::write_notification(apu + 4));
+  u32 word = 0;
+  std::memcpy(&word, bytes + 4, 4);
+  CHECK(word == 1);
+
+  // A held slice keeps the block's memory past ApuFree; the device range
+  // is free at once.
+  const usize live = audio::detail::heap_backings_live();
+  auto hold = audio::detail::heap_hold(apu, 4);
+  REQUIRE(hold != nullptr);
+  audio::ApuFree(p);
+  CHECK(audio::ApuMapApuAddress(apu) == nullptr);
+  CHECK(audio::detail::heap_hold(apu, 4) == nullptr);
+  CHECK(audio::detail::heap_backings_live() == live);
+  hold.reset();
+  CHECK(audio::detail::heap_backings_live() == live - 1);
+}
