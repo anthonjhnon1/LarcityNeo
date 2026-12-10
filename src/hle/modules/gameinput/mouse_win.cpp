@@ -245,7 +245,7 @@ controls::Controls read_controls() {
   if (!found) {
     log_text(Level::Warn, kModule,
              std::format("no controls.ini found (default keybinds in use). To customise keys, copy "
-                         "controls.example.ini to controls.ini in your Larp folder (next to options.ini), or set "
+                         "controls.example.ini to controls.ini in your LarpNeo folder (next to options.ini), or set "
                          "LARP_CONTROLS_INI to its full path searched={}",
                          tried));
   }
@@ -282,9 +282,12 @@ controls::Controls read_controls() {
       if (!what.empty()) what += "; ";
       what += name;
     }
+    // Without a file these come from the defaults (or LARP_* variables), not from a file (Neo issue #75).
     log_text(Level::Warn, kModule,
-             std::format("controls.ini: read but without effect in this build (the seat and weapon reads of the "
-                         "released build are not ported): {}",
+             std::format("{} without effect in this build (the seat and weapon reads of the released build are not "
+                         "ported): {}",
+                         found ? "controls.ini: read but"
+                               : "controls (no controls.ini: from the defaults and LARP_* variables):",
                          what));
   }
   log_text(Level::Info, kModule,
