@@ -56,3 +56,5 @@ upstream/0129-stated-layouts-saturate-5557.patch
 upstream/0130-tablefill-writes-bounds-order-5556.patch
 # #5561 (Cache: none): a carded shadow copy is registered before it is published.
 upstream/0131-carded-before-published-5561.patch
+# #5576 (Cache: none): a twin copy's subresource range is clamped to the texture.
+upstream/0132-twin-copy-range-clamped-5576.patch
