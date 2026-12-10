@@ -1,0 +1,62 @@
+Upstream larp fix carried by Neo: an NVIDIA card that DXVK reports with AMD's vendor id is not AMD (#3541)
+
+Purpose: Under Wine/Proton without NVAPI, DXVK's DXGI reports an NVIDIA card with AMD's vendor id (0x1002). Host::is_amd checked the vendor id only, so the AMD workaround that leaves out the breakable-glass prepass left it out on those NVIDIA cards too. A card is now AMD only when its vendor id is 0x1002 and its description does not name NVIDIA (amd_adapter).
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: none on Windows; under Wine, an NVIDIA card reported as AMD draws the breakable-glass prepass again.
+Cache: none (crates/larp-gpu/src/host.rs is not in the shader cache key).
+Measured: Upstream: its unit tests (an_amd_card_is_amd, an_nvidia_card_dxvk_reports_with_amds_vendor_id_is_not_amd, other_vendors_are_not_amd). Here: applies in series order, `cargo check -p larp-gpu` clean, the whole larp-gpu suite passes on both lines; not run in-game.
+Upstream: larpcity/larp #3541, commits c64d77b3, taken whole and made in one with `git diff -U1` over them on the patched tree.
+Applies-to: release 06c7b857 and amd 15c6efcd, in the order of each series.
+Moves-to-C++: when the module's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index ddc3a5bc..254131ec 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -17823,3 +17823,3 @@ impl Host {
+ 
+-    /// Whether the host GPU adapter is an AMD GPU (`VendorId == 0x1002`).
++    /// Whether the host GPU adapter is an AMD GPU ([`amd_adapter`]).
+     pub(crate) fn is_amd(&self) -> bool {
+@@ -17828,3 +17828,6 @@ impl Host {
+             .and_then(|a| unsafe { a.GetDesc1() }.ok())
+-            .is_some_and(|d| d.VendorId == 0x1002)
++            .is_some_and(|d| {
++                let end = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
++                amd_adapter(d.VendorId, &String::from_utf16_lossy(&d.Description[..end]))
++            })
+     }
+@@ -19358,2 +19361,32 @@ mod initialized_host_tests {
+ 
++/// Whether an adapter with this vendor id and description is AMD's
++/// (`VendorId == 0x1002`). Under Wine, DXVK's DXGI reports an NVIDIA card with
++/// AMD's vendor id unless NVAPI is enabled (`dxgi.hideNvidiaGpu`); the
++/// description keeps the card's name, so such a card is not taken for AMD.
++fn amd_adapter(vendor: u32, description: &str) -> bool {
++    vendor == 0x1002 && !description.to_ascii_uppercase().contains("NVIDIA")
++}
++
++#[cfg(test)]
++mod amd_adapter_tests {
++    use super::amd_adapter;
++
++    #[test]
++    fn an_amd_card_is_amd() {
++        assert!(amd_adapter(0x1002, "AMD Radeon RX 5700 XT"));
++    }
++
++    #[test]
++    fn an_nvidia_card_dxvk_reports_with_amds_vendor_id_is_not_amd() {
++        assert!(!amd_adapter(0x1002, "NVIDIA GeForce GTX 1080 Ti"));
++        assert!(!amd_adapter(0x1002, "NVIDIA GeForce RTX 4070"));
++    }
++
++    #[test]
++    fn other_vendors_are_not_amd() {
++        assert!(!amd_adapter(0x10de, "NVIDIA GeForce RTX 4070"));
++        assert!(!amd_adapter(0x8086, "Intel(R) Arc(TM) A770 Graphics"));
++    }
++}
++
+ #[cfg(test)]

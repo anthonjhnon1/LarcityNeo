@@ -65,6 +65,14 @@ upstream/0130-tablefill-writes-bounds-order-5556.patch
 upstream/0131-carded-before-published-5561.patch
 # #5576 (Cache: none): a twin copy's subresource range is clamped to the texture.
 upstream/0132-twin-copy-range-clamped-5576.patch
+# #2469 (Cache: none): the pipeline commit guard resumes and counts the page file's room to grow.
+upstream/0133-commit-guard-resumes-2469.patch
+# #2577 (Cache: none): DLSS frame generation at 4x keeps the title frame's deadline.
+upstream/0134-fg-4x-title-deadline-2577.patch
+# #716 (Cache: none): oversized indirect dispatches split into four parts.
+upstream/0135-indirect-split-four-716.patch
+# #3541 (Cache: none): an NVIDIA card DXVK reports with AMD's vendor id is not AMD.
+upstream/0136-dxvk-nvidia-not-amd-3541.patch
 
 # Open (not merged) upstream changes, each OFF behind a switch until it is gated here. Only those whose
 # code is exactly the release's while the switch is off; the others are in series.release-open-extra.

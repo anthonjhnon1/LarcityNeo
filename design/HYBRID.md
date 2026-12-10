@@ -423,6 +423,10 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0130-tablefill-writes-bounds-order-5556` | #5556, `bf9ae05f` | persistent descriptor table write counts: zero-length writes moved them, bounds wrapped near the top of the address space, and Relaxed counts did not order the descriptors before them; fixed. In both series | none |
 | `0131-carded-before-published-5561` | #5561, `1af474ed` | a shadow copy with a card-side copy joined the dirty-range sweep's list only after it was published, so a title write in between never reached the card; it is now registered first. In both series | none |
 | `0132-twin-copy-range-clamped-5576` | #5576, `17ee07f4` | a depth texture's twin copy added a barrier range's start to an "all that remain" count of `u32::MAX` and wrapped, copying the wrong subresources; the range is now clamped to the texture. In both series | none |
+| `0133-commit-guard-resumes-2469` | #2469, `c55691ca` `9935c25d` `7d809b73` | the drawn-pipeline commit guard paused for good after one low reading and ignored the page file's room to grow; it now resumes from 6 GiB and counts that room. In both series | none |
+| `0134-fg-4x-title-deadline-2577` | #2577, `1b477d94` `ffe33492` `b05906fa` `92455bce` | at 4x frame generation the generated frames' deadlines could push the title frame late; its deadline is kept. Release line only | none |
+| `0135-indirect-split-four-716` | #716, `2c855224` and three test commits | the indirect-light final gather above 1440p render size needs more than two parts' groups; tiles past them kept stale patches. Four parts now. In both series | none |
+| `0136-dxvk-nvidia-not-amd-3541` | #3541, `c64d77b3` | under Wine, an NVIDIA card DXVK reports with AMD's vendor id got AMD's breakable-glass prepass workaround (the prepass left out); a card is AMD only if its description does not name NVIDIA. In both series | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again

@@ -58,3 +58,10 @@ upstream/0130-tablefill-writes-bounds-order-5556.patch
 upstream/0131-carded-before-published-5561.patch
 # #5576 (Cache: none): a twin copy's subresource range is clamped to the texture.
 upstream/0132-twin-copy-range-clamped-5576.patch
+# #2469 (Cache: none): the pipeline commit guard resumes and counts the page file's room to grow.
+upstream/0133-commit-guard-resumes-2469.patch
+# #2577 (0134) is not on this line: its pacer is not in 15c6efcd.
+# #716 (Cache: none): oversized indirect dispatches split into four parts.
+upstream/0135-indirect-split-four-716.patch
+# #3541 (Cache: none): an NVIDIA card DXVK reports with AMD's vendor id is not AMD.
+upstream/0136-dxvk-nvidia-not-amd-3541.patch
