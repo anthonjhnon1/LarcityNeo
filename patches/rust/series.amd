@@ -24,3 +24,7 @@ common/0006-manifest-runtime-vars.patch
 amd/0116-rectangles-vertex-range-u64.patch
 # #5323 (Cache: none): the same file as the release line's.
 upstream/0117-rect-f16-ties-to-even-5323.patch
+# #4179 (adapted for this line, Cache: none): typed buffer views checked against the host's format support.
+amd/0113-buffer-view-formats-4179.patch
+# #4355 (adapted for this line, Cache: none): pipeline cache entries synced before the rename, empty ones are misses.
+amd/0114-pipeline-cache-sync-4355.patch

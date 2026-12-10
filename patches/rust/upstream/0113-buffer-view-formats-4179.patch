@@ -7,7 +7,7 @@ Quality: none expected: a view the host refused before is now refused by the lay
 Cache: none (crates/larp-gpu/src/descriptor/host.rs is not in the shader cache key).
 Measured: Upstream: none published (ported from a 7900 XTX fork). Here: applies to 06c7b857 in series order, builds, larp_unit passes as on main; not run in-game.
 Upstream: larpcity/larp #4179, commit 0c5a9eb4, taken whole with `git diff -U1 0c5a9eb4^ 0c5a9eb4`.
-Applies-to: release 06c7b857. Not in series.amd: does not apply to 15c6efcd (descriptor/host.rs differs).
+Applies-to: release 06c7b857. The AMD line has amd/0113-buffer-view-formats-4179, adapted to 15c6efcd.
 Moves-to-C++: when the descriptor module's port is used at run time; then it is dropped.
 
 diff --git a/crates/larp-gpu/src/descriptor/host.rs b/crates/larp-gpu/src/descriptor/host.rs

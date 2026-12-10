@@ -421,7 +421,7 @@ apply), `0104` (does not apply to `15c6efcd`), `0105` (NVIDIA-only and does not 
 (they apply as text, but the scoping lists sources by name and was never checked against the files only the
 AMD line has: a source left out of a key would be a stale cache entry, so not carried without that check). `0110` is left out too: DLSS frame
 generation runs on NVIDIA cards only, and `15c6efcd`'s Streamline path has an older shape it does not apply to. Since Test 5 it
-also carries `0111` (#4191, words only) and `0112` (#3844, the same code is there). `0113` and `0114` do not apply to `15c6efcd`, and `0115` is DLSS frame generation (NVIDIA only), so the AMD flavor has none of them.
+also carries `0111` (#4191, words only) and `0112` (#3844, the same code is there). `0113` and `0114` do not apply to `15c6efcd` as they are, so the AMD line has its own `amd/0113` and `amd/0114`, the same changes made on its source (one hunk of `0114` is for a path `15c6efcd` does not have). `0115` is DLSS frame generation (NVIDIA only), so the AMD flavor does not have it.
 
 Checked without the game: the whole series applies in order to `06c7b857` and the AMD series to
 `15c6efcd`; both flavors build; the translator's own tests pass on the patched release source (83, the tiled

@@ -7,7 +7,7 @@ Quality: none.
 Cache: none (crates/larp-pipeline is not in the shader cache key; existing entries stay valid, an empty one is made again).
 Measured: Upstream: none published. Here: applies to 06c7b857 in series order, builds, larp_unit passes as on main; not run in-game. The sync adds one flush per new entry written.
 Upstream: larpcity/larp #4355, commit 15e1720e, taken whole with `git diff -U1 15e1720e^ 15e1720e`.
-Applies-to: release 06c7b857. Not in series.amd: does not apply to 15c6efcd (cache.rs differs).
+Applies-to: release 06c7b857. The AMD line has amd/0114-pipeline-cache-sync-4355, adapted to 15c6efcd.
 Moves-to-C++: when the pipeline cache's port is used at run time; then it is dropped.
 
 diff --git a/crates/larp-pipeline/src/cache.rs b/crates/larp-pipeline/src/cache.rs

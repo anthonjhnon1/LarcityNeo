@@ -1,0 +1,211 @@
+Upstream larp fix carried by Neo: typed buffer views checked against the host's format support (#4179)
+
+Purpose: A typed buffer SRV or UAV whose format the host D3D12 cannot use for buffers (D3D12_FORMAT_SUPPORT1_BUFFER, or TYPED_UNORDERED_ACCESS_VIEW for a UAV) is refused by the layer's own check, as an invalid view, before it reaches CreateShaderResourceView/CreateUnorderedAccessView. The support of each format is asked once (CheckFeatureSupport) and cached.
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix reviewed and merged upstream after the pin.
+Switch: none (on, as upstream: a correctness fix with no switch of its own).
+Quality: none expected: a view the host refused before is now refused by the layer instead of the driver.
+Cache: none (crates/larp-gpu/src/descriptor/host.rs is not in the shader cache key).
+Measured: Upstream: none published (ported from a 7900 XTX fork). Here: applies to 15c6efcd in the order of series.amd, `cargo check -p larp-gpu -p larp-pipeline` clean, the crate's descriptor and cache unit tests pass; not run in-game.
+Upstream: larpcity/larp #4179, commit 0c5a9eb4. Adapted: one hunk of upstream/0113 does not apply to 15c6efcd, and git's fuzz puts another into the wrong function (the SRV and UAV builders share lines there), so the change was made on the patched copy with `-U1`: buffer_srv_on calls buffer_srv_view_ok and buffer_uav calls buffer_uav_view_ok, as on the release line.
+Applies-to: amd 15c6efcd, in the order of series.amd (after its whole series). The release line has upstream/0113.
+Moves-to-C++: when the descriptor module's port is used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/descriptor/host.rs b/crates/larp-gpu/src/descriptor/host.rs
+index d07b0397..d9705ea7 100644
+--- a/crates/larp-gpu/src/descriptor/host.rs
++++ b/crates/larp-gpu/src/descriptor/host.rs
+@@ -2448,3 +2448,11 @@ pub(super) fn shifts_line(frames: f64) {
+ /// them by index, one such view ended the run.
+-fn buffer_view_ok(format: DXGI_FORMAT, first: u64, count: u32, stride: u32, raw: bool, width: u64) -> bool {
++fn buffer_view_ok(
++    format: DXGI_FORMAT,
++    first: u64,
++    count: u32,
++    stride: u32,
++    raw: bool,
++    width: u64,
++    uav: bool,
++) -> bool {
+     use crate::resource::family;
+@@ -2476,2 +2484,73 @@ fn buffer_view_ok(format: DXGI_FORMAT, first: u64, count: u32, stride: u32, raw:
+             .is_some_and(|end| end <= width)
++        && (raw || stride > 0 || {
++            // VKD3D-Proton derives the typed UAV bit from storage images.
++            // Buffer UAVs use storage texel buffers, e.g. R32G32B32_FLOAT on RADV.
++            let required = if uav && !crate::host::on_wine() {
++                D3D12_FORMAT_SUPPORT1_BUFFER | D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW
++            } else {
++                D3D12_FORMAT_SUPPORT1_BUFFER
++            };
++            buffer_format_support(format).0 & required.0 == required.0
++        })
++}
++
++fn buffer_srv_view_ok(format: DXGI_FORMAT, buffer: &D3D12_BUFFER_SRV, width: u64) -> bool {
++    buffer_view_ok(
++        format,
++        buffer.FirstElement,
++        buffer.NumElements,
++        buffer.StructureByteStride,
++        buffer.Flags.0 & D3D12_BUFFER_SRV_FLAG_RAW.0 != 0,
++        width,
++        false,
++    )
++}
++
++fn buffer_uav_view_ok(format: DXGI_FORMAT, buffer: &D3D12_BUFFER_UAV, width: u64) -> bool {
++    buffer_view_ok(
++        format,
++        buffer.FirstElement,
++        buffer.NumElements,
++        buffer.StructureByteStride,
++        buffer.Flags.0 & D3D12_BUFFER_UAV_FLAG_RAW.0 != 0,
++        width,
++        true,
++    )
++}
++
++/// Typed buffer views need the device's format support as well as a legal
++/// byte range. An element size alone does not imply buffer support.
++fn buffer_format_support(format: DXGI_FORMAT) -> D3D12_FORMAT_SUPPORT1 {
++    // All formats whose size `resource::element` knows fit here. Each is
++    // queried once for the process's host device, with no lock afterwards.
++    static FORMATS: [std::sync::OnceLock<D3D12_FORMAT_SUPPORT1>; 256] =
++        [const { std::sync::OnceLock::new() }; 256];
++    let Some(slot) = FORMATS.get(format.0 as usize) else {
++        return D3D12_FORMAT_SUPPORT1_NONE;
++    };
++    if let Some(&cached) = slot.get() {
++        return cached;
++    }
++    let Some(host) = host() else {
++        return D3D12_FORMAT_SUPPORT1_NONE;
++    };
++    *slot.get_or_init(|| {
++        let mut support = D3D12_FEATURE_DATA_FORMAT_SUPPORT {
++            Format: format,
++            ..Default::default()
++        };
++        // SAFETY: a plain query into our own structure.
++        let asked = unsafe {
++            host.device.CheckFeatureSupport(
++                D3D12_FEATURE_FORMAT_SUPPORT,
++                (&raw mut support).cast(),
++                size_of_val(&support) as u32,
++            )
++        };
++        if asked.is_ok() {
++            support.Support1
++        } else {
++            D3D12_FORMAT_SUPPORT1_NONE
++        }
++    })
+ }
+@@ -3009,3 +3088,3 @@ fn buffer_srv_on(
+     let raw = buffer.Flags.0 & D3D12_BUFFER_SRV_FLAG_RAW.0 != 0;
+-    if !buffer_view_ok(desc.Format, first, count, stride, raw, width) {
++    if !buffer_srv_view_ok(desc.Format, buffer, width) {
+         REFUSED_VIEWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+@@ -3126,3 +3205,3 @@ fn buffer_uav(
+     }
+-    if !buffer_view_ok(desc.Format, first, count, stride, raw, width) {
++    if !buffer_uav_view_ok(desc.Format, buffer, width) {
+         REFUSED_VIEWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+@@ -5131,2 +5210,97 @@ mod tests {
+     }
++
++    #[test]
++    fn formats_without_buffer_support_fail_the_host_check() {
++        let Some(host) = host() else {
++            eprintln!("no host GPU; skipped");
++            return;
++        };
++        for format in [DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_D32_FLOAT] {
++            let mut support = D3D12_FEATURE_DATA_FORMAT_SUPPORT {
++                Format: format,
++                ..Default::default()
++            };
++            // SAFETY: a plain query into our own structure.
++            unsafe {
++                host.device.CheckFeatureSupport(
++                    D3D12_FEATURE_FORMAT_SUPPORT,
++                    (&raw mut support).cast(),
++                    size_of_val(&support) as u32,
++                )
++            }
++            .unwrap();
++            let supports_buffer = support.Support1.0 & D3D12_FORMAT_SUPPORT1_BUFFER.0 != 0;
++            if format == DXGI_FORMAT_D32_FLOAT || !crate::host::on_wine() {
++                assert!(!supports_buffer, "format {} unexpectedly supports buffers", format.0);
++            }
++            assert_eq!(
++                buffer_view_ok(format, 0, 16, 0, false, 4096, false),
++                supports_buffer,
++                "buffer validation disagrees with host format support for format {}",
++                format.0
++            );
++        }
++    }
++
++    #[test]
++    fn a_srv_buffer_format_is_not_necessarily_a_uav_format() {
++        let Some(host) = host() else {
++            eprintln!("no host GPU; skipped");
++            return;
++        };
++        let format = DXGI_FORMAT_R32G32B32_FLOAT;
++        let mut support = D3D12_FEATURE_DATA_FORMAT_SUPPORT {
++            Format: format,
++            ..Default::default()
++        };
++        // SAFETY: a plain query into our own structure.
++        unsafe {
++            host.device.CheckFeatureSupport(
++                D3D12_FEATURE_FORMAT_SUPPORT,
++                (&raw mut support).cast(),
++                size_of_val(&support) as u32,
++            )
++        }
++        .unwrap();
++        assert_ne!(support.Support1.0 & D3D12_FORMAT_SUPPORT1_BUFFER.0, 0);
++        let expected_uav =
++            crate::host::on_wine() || support.Support1.0 & D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW.0 != 0;
++        assert!(buffer_view_ok(format, 0, 16, 0, false, 4096, false));
++        assert_eq!(buffer_view_ok(format, 0, 16, 0, false, 4096, true), expected_uav);
++    }
++
++    #[test]
++    fn buffer_view_callers_validate_by_descriptor_type() {
++        let Some(_) = host() else {
++            eprintln!("no host GPU; skipped");
++            return;
++        };
++        let format = DXGI_FORMAT_R32G32B32_FLOAT;
++        let srv = D3D12_BUFFER_SRV { NumElements: 16, ..Default::default() };
++        let uav = D3D12_BUFFER_UAV { NumElements: 16, ..Default::default() };
++        assert!(buffer_srv_view_ok(format, &srv, 4096));
++        assert_eq!(
++            buffer_uav_view_ok(format, &uav, 4096),
++            buffer_view_ok(format, 0, 16, 0, false, 4096, true),
++        );
++    }
++
++    #[test]
++    fn supported_typed_buffer_views_stay_available() {
++        let Some(_) = host() else {
++            eprintln!("no host GPU; skipped");
++            return;
++        };
++        for format in [DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32_UINT] {
++            for uav in [false, true] {
++                assert!(buffer_view_ok(format, 2, 16, 0, false, 4096, uav));
++                assert!(!buffer_view_ok(format, 1020, 16, 0, false, 4096, uav));
++                assert!(!buffer_view_ok(format, 0, 0, 0, false, 4096, uav));
++            }
++        }
++        for uav in [false, true] {
++            assert!(buffer_view_ok(DXGI_FORMAT_R32_TYPELESS, 0, 16, 0, true, 4096, uav));
++            assert!(buffer_view_ok(DXGI_FORMAT_UNKNOWN, 0, 16, 16, false, 4096, uav));
++        }
++    }
+ }
