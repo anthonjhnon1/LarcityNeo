@@ -419,6 +419,8 @@ taken whole from its merged commit, with no switch of Neo's: a correctness fix i
 | `0126-typed-views-past-last-element-5522` | #5522, `e9ff69c1` | the console lets a typed buffer access run past the view's last element; the fog's ray-tile list does in open sky, and on the host those writes were dropped, leaving stale fog and clouds. Views now reach 4 KiB past their last element within their copy. In both series | none |
 | `0127-rt-cross-queue-order-5507` | #5507, `06f513b8` | ray-tracing structure writes on one queue were not ordered against ray-tracing reads on the other; submissions with ray-tracing work now wait for the other queue's. The AMD line has `amd/0127` (adapted) | none |
 | `0128-streamed-windows-seqlock-5538` | #5538, `fcf0591e` | the streamed windows' three fields were separate relaxed atomics, so a reader could combine two windows' fields mid-update; they are now one seqlocked slot. In both series | none |
+| `0129-stated-layouts-saturate-5557` | #5557, `c9aa30a6` | a texture's per-subresource layouts were sized and ranged in wrapping u32 (a barrier's count of `u32::MAX` is "all remaining"), so large shapes or such ranges set the wrong subresources; bounds now saturate. In both series | none |
+| `0130-tablefill-writes-bounds-order-5556` | #5556, `bf9ae05f` | persistent descriptor table write counts: zero-length writes moved them, bounds wrapped near the top of the address space, and Relaxed counts did not order the descriptors before them; fixed. In both series | none |
 
 **For the release notes.** 0101, 0103, 0105 and 0106 to 0108 change files the shader cache key hashes. They
 are one batch on purpose: the first start of the first Neo build that has them translates every shader again

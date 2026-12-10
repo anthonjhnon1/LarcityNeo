@@ -50,3 +50,7 @@ upstream/0126-typed-views-past-last-element-5522.patch
 amd/0127-rt-cross-queue-order-5507.patch
 # #5538 (Cache: none): streamed geometry's window registry read without tearing.
 upstream/0128-streamed-windows-seqlock-5538.patch
+# #5557 (Cache: none): a texture's stated layouts saturate their subresource bounds.
+upstream/0129-stated-layouts-saturate-5557.patch
+# #5556 (Cache: none): persistent descriptor table writes: zero-length, u64 bounds, release/acquire.
+upstream/0130-tablefill-writes-bounds-order-5556.patch
