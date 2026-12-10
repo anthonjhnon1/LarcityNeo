@@ -76,12 +76,21 @@ std::optional<Mode> mode_from_raw(u32 mode) noexcept {
   return static_cast<Mode>(mode);
 }
 
-// A title callback and its context.
+// A title callback and its context: a task queue callback, or an async
+// block's completion routine read before its status was published (the
+// block is passed back to it, never read again here).
 struct Task {
   void* context;
   Callback* callback;
+  CompletionRoutine* completion = nullptr;
 
-  void run(bool canceled) const { callback(context, canceled); }
+  void run(bool canceled) const {
+    if (completion != nullptr) {
+      completion(static_cast<AsyncBlock*>(context));
+    } else {
+      callback(context, canceled);
+    }
+  }
 };
 
 // A termination callback and its context.
@@ -557,11 +566,6 @@ Hresult status(AsyncBlock* block) noexcept {
   return static_cast<Hresult>(static_cast<u32>(status_word(block).load(std::memory_order_acquire)));
 }
 
-void run_completion(void* context, bool) {
-  AsyncBlock* block = static_cast<AsyncBlock*>(context);
-  if (CompletionRoutine* routine = block->callback) routine(block);
-}
-
 void complete_call(const std::shared_ptr<Call>& call, AsyncBlock* block, Hresult result, usize required_size) {
   if (result == kPending) return;
   {
@@ -569,11 +573,13 @@ void complete_call(const std::shared_ptr<Call>& call, AsyncBlock* block, Hresult
     if (call->completing) return;
     call->completing = true;
   }
-  // Read before publishing: once the status is set, the title may free the
-  // block. A block in flight is valid; its status stays pending until
-  // published below.
-  Queue* const handle = block->queue;
+  // Read and hold before publishing (upstream #5490): once the status is set,
+  // or the cleanup below has run, the title may free or reuse the block and
+  // close its queue handle. A block in flight is valid; its status stays
+  // pending until published below. The routine goes into the task itself,
+  // and the queue is opened (a reference of ours) now.
   CompletionRoutine* const routine = block->callback;
+  const Ref<Queue> completion_queue = routine != nullptr ? open_queue(block->queue) : Ref<Queue>{};
   const bool release_now = result < 0 || required_size == 0;
   if (release_now) {
     // Cleanup runs before the block leaves the calls and its status is
@@ -599,9 +605,8 @@ void complete_call(const std::shared_ptr<Call>& call, AsyncBlock* block, Hresult
     call->finished.notify_all();
   }
   if (routine != nullptr) {
-    const Task task{block, &run_completion};
-    const Ref<Queue> queue = open_queue(handle);
-    if (!queue || submit(queue, kCompletion, 0, task) != kOk) task.run(true);
+    const Task task{block, nullptr, routine};
+    if (!completion_queue || submit(completion_queue, kCompletion, 0, task) != kOk) task.run(true);
   }
 }
 

@@ -938,3 +938,33 @@ TEST(speech_is_silent) {
   CHECK(method<Hresult(const Object*, const u8*)>(o, 14)(o, stream) == kOk);
   CHECK(method<Hresult(const Object*, const u8*)>(o, 10)(o, synthesizer) == kOk);
 }
+
+namespace {
+void on_other_complete(AsyncBlock*) { g_events.push_back(3); }
+}  // namespace
+
+// Upstream #5490: the completion routine is read, and the completion queue
+// taken, before the status is published. Once it is, the title may reuse the
+// block (here: another routine written into it) and close the queue handle
+// it named, before the queued completion runs; the routine the call was made
+// with still runs, through the queue the call held.
+TEST(xasync_completion_keeps_the_routine_and_queue_it_was_published_with) {
+  g_events.clear();
+  Queue* queue = nullptr;
+  REQUIRE(xasync::XTaskQueueCreate(0, 0, &queue) == kOk);  // manual, manual
+  Queue* ours = nullptr;
+  REQUIRE(xasync::XTaskQueueDuplicateHandle(queue, &ours) == kOk);
+  AsyncBlock block{};
+  block.queue = queue;
+  block.callback = &on_complete;
+  REQUIRE(xasync::XAsyncRun(&block, &do_work) == kOk);
+  CHECK(xasync::XTaskQueueDispatch(ours, 0, 0));  // the work: status published, completion queued
+  CHECK(xasync::XAsyncGetStatus(&block, false) == kOk);
+  // The title is free to reuse the block and let go of its handle now.
+  block.callback = &on_other_complete;
+  block.queue = nullptr;
+  xasync::XTaskQueueCloseHandle(queue);
+  CHECK(xasync::XTaskQueueDispatch(ours, 1, 0));
+  CHECK(g_events == std::vector<int>({1, 2}));
+  xasync::XTaskQueueCloseHandle(ours);
+}
