@@ -279,6 +279,14 @@ bool resolvable(const std::optional<std::string>& name) {
   return false;
 }
 
+// A forward lookup the policy blocked: no result, as the host's own lookups
+// leave it on failure, for a caller that frees or walks it on any return
+// (upstream #5128).
+i32 blocked_lookup(void** result) {
+  if (result != nullptr) *result = nullptr;
+  return kHostNotFound;
+}
+
 // Reverse lookups ask DNS unless the address is loopback.
 bool reverse_resolvable(const std::optional<detail::IpAddr>& ip) {
   if (ip && detail::loopback(*ip)) return true;
@@ -680,20 +688,20 @@ i32 bind(Socket s, const u8* name, i32 len) {
 // Forward lookups.
 
 i32 getaddrinfo(const char* node, const char* service, const void* hints, void** result) {
-  if (!resolvable(narrow(node))) return kHostNotFound;
+  if (!resolvable(narrow(node))) return blocked_lookup(result);
   return LARP_HLE_HOST("ws2_32.dll", "getaddrinfo", i32(const char*, const char*, const void*, void**))(
       node, service, hints, result);
 }
 
 i32 GetAddrInfoW(const wchar_t* node, const wchar_t* service, const void* hints, void** result) {
-  if (!resolvable(wide(node))) return kHostNotFound;
+  if (!resolvable(wide(node))) return blocked_lookup(result);
   return LARP_HLE_HOST("ws2_32.dll", "GetAddrInfoW", i32(const wchar_t*, const wchar_t*, const void*, void**))(
       node, service, hints, result);
 }
 
 i32 GetAddrInfoExA(const char* name, const char* service, u32 name_space, const void* provider, const void* hints,
                    void** result, const void* timeout, void* overlapped, const void* completion, Handle* handle) {
-  if (!resolvable(narrow(name))) return kHostNotFound;
+  if (!resolvable(narrow(name))) return blocked_lookup(result);
   return LARP_HLE_HOST("ws2_32.dll", "GetAddrInfoExA",
                        i32(const char*, const char*, u32, const void*, const void*, void**, const void*, void*,
                            const void*, Handle*))(name, service, name_space, provider, hints, result, timeout,
@@ -703,7 +711,7 @@ i32 GetAddrInfoExA(const char* name, const char* service, u32 name_space, const 
 i32 GetAddrInfoExW(const wchar_t* name, const wchar_t* service, u32 name_space, const void* provider,
                    const void* hints, void** result, const void* timeout, void* overlapped, const void* completion,
                    Handle* handle) {
-  if (!resolvable(wide(name))) return kHostNotFound;
+  if (!resolvable(wide(name))) return blocked_lookup(result);
   return LARP_HLE_HOST("ws2_32.dll", "GetAddrInfoExW",
                        i32(const wchar_t*, const wchar_t*, u32, const void*, const void*, void**, const void*, void*,
                            const void*, Handle*))(name, service, name_space, provider, hints, result, timeout,
@@ -723,7 +731,8 @@ Handle WSAAsyncGetHostByName(Handle window, u32 message, const char* name, char*
 
 // shortcut: local name spaces are refused too; pass those through if a title
 // needs one.
-i32 WSALookupServiceBeginA(const void* /*restrictions*/, u32 /*flags*/, Handle* /*lookup*/) {
+i32 WSALookupServiceBeginA(const void* /*restrictions*/, u32 /*flags*/, Handle* lookup) {
+  if (lookup != nullptr) *lookup = nullptr;
   once(What::NameSpaceQueryBlocked, "any");
   wsa_error(kServiceNotFound);
   return kSocketError;

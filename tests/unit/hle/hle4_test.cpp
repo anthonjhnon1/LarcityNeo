@@ -1574,3 +1574,33 @@ TEST(dsp_worker_bounds_a_burst_and_writes_nothing_after_deactivation) {
   CHECK(dsp::XDspDeactivate(stream) == 0);
   CHECK(dsp::XDspDisconnect(connection) == 0);
 }
+
+// net.rs `blocked_name_lookups_clear_the_result` and
+// `blocked_name_space_queries_clear_the_handle` (upstream #5128): a blocked
+// lookup leaves no stale result for a caller that frees it on any return.
+TEST(net_blocked_lookups_clear_the_result) {
+  int stale = 0;
+  void* result = &stale;
+  CHECK(net::getaddrinfo("blocked.example", nullptr, nullptr, &result) == net::kHostNotFound);
+  CHECK(result == nullptr);
+  result = &stale;
+  CHECK(net::GetAddrInfoW(L"blocked.example", nullptr, nullptr, &result) == net::kHostNotFound);
+  CHECK(result == nullptr);
+  result = &stale;
+  CHECK(net::GetAddrInfoExA("blocked.example", nullptr, 0, nullptr, nullptr, &result, nullptr, nullptr, nullptr,
+                            nullptr) == net::kHostNotFound);
+  CHECK(result == nullptr);
+  result = &stale;
+  CHECK(net::GetAddrInfoExW(L"blocked.example", nullptr, 0, nullptr, nullptr, &result, nullptr, nullptr, nullptr,
+                            nullptr) == net::kHostNotFound);
+  CHECK(result == nullptr);
+  // A null result pointer is not written.
+  CHECK(net::getaddrinfo("blocked.example", nullptr, nullptr, nullptr) == net::kHostNotFound);
+  net::Handle lookup = &stale;
+  CHECK(net::WSALookupServiceBeginA(nullptr, 0, &lookup) == net::kSocketError);
+  CHECK(lookup == nullptr);
+  lookup = &stale;
+  CHECK(net::WSALookupServiceBeginW(nullptr, 0, &lookup) == net::kSocketError);
+  CHECK(lookup == nullptr);
+  CHECK(net::WSALookupServiceBeginA(nullptr, 0, nullptr) == net::kSocketError);
+}
