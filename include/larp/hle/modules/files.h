@@ -50,6 +50,9 @@ namespace detail {
 // release leaves them to the host, which climbs above the root), and the
 // result keeps the root's own form while it is short.
 [[nodiscard]] std::wstring rewrite_with_root(std::wstring_view root, bool is_verbatim, std::wstring_view tail);
+// The bytes an `fread` of `count` items of `size` asks for, or none where the
+// product overflows (upstream #4945).
+[[nodiscard]] std::optional<usize> fread_total(usize size, usize count) noexcept;
 }  // namespace detail
 
 // kernel32 and its file API sets.

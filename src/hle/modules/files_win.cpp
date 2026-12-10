@@ -224,6 +224,11 @@ void* fiopen(const char* path, i32 mode, i32 protection) {
 
 namespace detail {
 
+std::optional<usize> fread_total(usize size, usize count) noexcept {
+  if (count != 0 && size > std::numeric_limits<usize>::max() / count) return std::nullopt;
+  return size * count;
+}
+
 std::optional<char> pick_letter(u32 host_drives, std::wstring_view mounted) noexcept {
   for (char letter = 'Z'; letter >= 'D'; --letter) {
     const bool host_has = ((host_drives >> (letter - 'A')) & 1) != 0;
@@ -525,8 +530,13 @@ i32 ReadFile(void* file, u8* buffer, u32 len, u32* read, void* overlapped) {
 // partial last item are copied too, as the CRT leaves them.
 usize fread(u8* buffer, usize size, usize count, void* stream) {
   const auto read = LARP_HLE_HOST("ucrtbase.dll", "fread", usize(u8*, usize, usize, void*));
-  constexpr usize kMax = std::numeric_limits<usize>::max();
-  const usize total = (count != 0 && size > kMax / count) ? kMax : size * count;
+  // An overflowing request goes to the CRT as it is, never through the
+  // chunked copy: a total saturated to the maximum would stream the whole
+  // file past the caller's buffer, where the CRT's own arithmetic wraps
+  // (upstream #4945).
+  const std::optional<usize> asked = detail::fread_total(size, count);
+  if (!asked) return read(buffer, size, count, stream);
+  const usize total = *asked;
   if (buffer == nullptr || total == 0) {
     // The CRT's own checks and answer (EINVAL, or nothing to read).
     return read(buffer, size, count, stream);

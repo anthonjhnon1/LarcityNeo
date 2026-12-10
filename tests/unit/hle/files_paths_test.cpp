@@ -3,6 +3,8 @@
 // it. The release does this for its long (`\\?\`) form only; this goes
 // beyond it for every path (larpcity-neo#6, whose two tests come first).
 // Each test mounts drive Q itself: none goes by what another left there.
+#include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -138,4 +140,14 @@ TEST(virtual_drive_parent_rewrite_forms) {
   // Without a `.` or `..` component nothing changes (hle1_files_rewrite_with_root has the rest).
   CHECK(rewrite_with_root(root, false, L"\\data//sub\\file.bin") == L"C:\\Games\\Title\\data//sub\\file.bin");
   CHECK(rewrite_with_root(root, false, L"") == L"C:\\Games\\Title\\");
+}
+
+TEST(hle_files_an_overflowing_fread_request_has_no_total) {
+  using hle::files::detail::fread_total;
+  constexpr usize kMax = std::numeric_limits<usize>::max();
+  CHECK(fread_total(4, 1024) == std::optional<usize>(4096));
+  CHECK(fread_total(0, kMax) == std::optional<usize>(0));
+  CHECK(fread_total(kMax, 0) == std::optional<usize>(0));
+  CHECK(!fread_total(kMax, 2).has_value());
+  CHECK(!fread_total(kMax / 2 + 1, 2).has_value());
 }
