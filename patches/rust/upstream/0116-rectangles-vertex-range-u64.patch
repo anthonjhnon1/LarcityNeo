@@ -1,0 +1,36 @@
+Upstream larp fix carried by Neo: rectangles() bounds its vertex range in u64
+
+Purpose: State::rectangles guarded its vertex span with `u64::from(first + count) * stride > u64::from(v.size)`; the u32 add wraps before the widening (release builds do not check overflow), so a near-max first plus a small count passed the guard and the GPU was given a draw whose vertices lie past the buffer. The range is now added in u64 and the product checked (`vertices_fit`); every draw whose sum does not wrap is judged as before.
+Roadmap: none (design/LESSONS-FROM-LARP.md part (d), D.1): a fix merged upstream after the pin.
+Switch: none (on, as upstream).
+Quality: none for in-range draws; a wrapped range is refused ("vertices outside their buffer, not drawn") instead of drawn.
+Cache: none (crates/larp-gpu/src/draw.rs is not in the shader cache key).
+Measured: Upstream: unit test only. Here: applies in series order, builds, larp_unit passes as on main; not run in-game.
+Upstream: larpcity/larp commit fab4a9d7 (cherry-pick of b07a8b88). Adapted: its hunks do not apply to 06c7b857 as they are (the file moved), so the same two changes were made on the patched copy with `-U1`; upstream's unit test (in draw.rs's tests module) is left out, the bridge does not build it.
+Applies-to: release 06c7b857, in the order of series.release. Not in series.amd (left for the AMD line's own check).
+Moves-to-C++: when draw.rs's rectangles path is ported and used at run time; then it is dropped.
+
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index 42a6f84..945f06d 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -2313,2 +2313,14 @@ fn sized_for(count: u32, words: usize, at: usize) -> bool {
+ 
++/// Whether the vertex range `[first, first + count)` fits a buffer of `size`
++/// bytes at `stride` bytes per vertex. The sum is taken in u64: added in u32,
++/// `first + count` wraps, and a wrapped range would hand the GPU a tiny
++/// vertex span for a huge draw.
++fn vertices_fit(first: u32, count: u32, stride: u64, size: u64) -> bool {
++    let last = u64::from(first) + u64::from(count);
++    match last.checked_mul(stride) {
++        Some(len) => len <= size,
++        None => false,
++    }
++}
++
+ fn set(roots: &mut Vec<Root>, slot: u32, root: Root) {
+@@ -6728,3 +6740,3 @@ impl State {
+                 || stride == 0
+-                || u64::from(first + count) * stride > u64::from(v.size)
++                || !vertices_fit(first, count, stride, u64::from(v.size))
+                 || crate::shadow::find(from, vertex_len).is_none()
